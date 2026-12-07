@@ -234,10 +234,11 @@ namespace TankTrouble
                     {
                         deletedObjs.push_back(id);
                         deletedObjs.push_back(shell->id());
-                        if(id == PLAYER_TANK_ID)
-                            playersInfo[AI_TANK_ID].score_++;
-                        else
-                            playersInfo[PLAYER_TANK_ID].score_++;
+                        {
+                            std::lock_guard<std::mutex> lock(playersInfoMu);
+                            const int scorer = id == PLAYER_TANK_ID ? AI_TANK_ID : PLAYER_TANK_ID;
+                            playersInfo[scorer].score_++;
+                        }
                         restart(1.0);
                         break;
                     }

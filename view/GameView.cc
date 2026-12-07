@@ -5,6 +5,8 @@
 #include "GameView.h"
 #include "defs.h"
 
+#include <algorithm>
+
 namespace TankTrouble
 {
     namespace
@@ -14,6 +16,10 @@ namespace TankTrouble
             static const bool installed = [&screen] {
                 auto provider = Gtk::CssProvider::create();
                 provider->load_from_data(R"CSS(
+.score-notice { background-color: #172d36; color: #f3fafa;
+                border: 1px solid #729197; border-radius: 8px; padding: 8px 15px;
+                font-size: 16px; font-weight: bold; }
+.score-notice.own-score { background-color: #163e38; color: #c7fff2; border-color: #8debd9; }
 .battle-panel { background-color: #162831; color: #eef7f5; padding: 16px; }
 .battle-panel .scoreboard-title { font-size: 18px; font-weight: bold; }
 .battle-panel .scoreboard-row { background-color: #223942; border-radius: 6px; padding: 4px 8px; }
@@ -45,7 +51,19 @@ namespace TankTrouble
     {
         addBattleStyles(get_screen());
         gameArea.set_size_request(GAME_VIEW_WIDTH, GAME_VIEW_HEIGHT);
-        pack_start(gameArea, Gtk::PACK_SHRINK);
+        battleArea.add(gameArea);
+        scoreNotice.set_halign(Gtk::ALIGN_CENTER);
+        scoreNotice.set_valign(Gtk::ALIGN_START);
+        scoreNotice.set_margin_top(16);
+        scoreNotice.set_transition_type(Gtk::REVEALER_TRANSITION_TYPE_CROSSFADE);
+        scoreNotice.set_transition_duration(140);
+        scoreNoticeLabel.set_ellipsize(Pango::ELLIPSIZE_END);
+        scoreNoticeLabel.set_max_width_chars(32);
+        scoreNoticeLabel.get_style_context()->add_class("score-notice");
+        scoreNotice.add(scoreNoticeLabel);
+        battleArea.add_overlay(scoreNotice);
+        battleArea.set_overlay_pass_through(scoreNotice, true);
+        pack_start(battleArea, Gtk::PACK_SHRINK);
 
         panel.set_size_request(GAME_PANEL_WIDTH, GAME_VIEW_HEIGHT);
         panel.get_style_context()->add_class("battle-panel");
@@ -71,7 +89,24 @@ namespace TankTrouble
 
     bool GameView::updateScoreboard()
     {
-        const auto players = ctl->getPlaysInfo();
+        auto players = ctl->getPlaysInfo();
+        const PlayerInfo* scorer = nullptr;
+        uint32_t gainedPoints = 0;
+        for(const auto& player: players)
+        {
+            const auto previous = std::find_if(previousPlayers.begin(), previousPlayers.end(),
+                [&player](const PlayerInfo& other) { return other.nickname_ == player.nickname_; });
+            if(previous != previousPlayers.end() && player.score_ > previous->score_ &&
+               (!scorer || player.isLocalPlayer_))
+            {
+                scorer = &player;
+                gainedPoints = player.score_ - previous->score_;
+            }
+        }
+        if(scorer)
+            showScoreNotice(*scorer, gainedPoints);
+
+
         while(playerInfoItems.size() > players.size())
             playerInfoItems.pop_back();
         for(std::size_t i = 0; i < players.size(); ++i)
@@ -85,7 +120,29 @@ namespace TankTrouble
             }
             playerInfoItems[i]->update(players[i]);
         }
+        previousPlayers = std::move(players);
         return true;
+    }
+
+    void GameView::showScoreNotice(const PlayerInfo& player, uint32_t points)
+    {
+        auto style = scoreNoticeLabel.get_style_context();
+        if(player.isLocalPlayer_)
+            style->add_class("own-score");
+        else
+            style->remove_class("own-score");
+        const auto name = player.isLocalPlayer_ ? "你" : player.nickname_;
+        scoreNoticeLabel.set_text(name + "得分  +" + std::to_string(points));
+        scoreNotice.set_reveal_child(true);
+        scoreNoticeTimeout.disconnect();
+        scoreNoticeTimeout =
+            Glib::signal_timeout().connect(sigc::mem_fun(*this, &GameView::hideScoreNotice), 1900);
+    }
+
+    bool GameView::hideScoreNotice()
+    {
+        scoreNotice.set_reveal_child(false);
+        return false;
     }
 
     sigc::signal<void> GameView::signal_quit_game() {return quit_s;}

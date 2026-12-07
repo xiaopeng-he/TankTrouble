@@ -19,13 +19,20 @@ namespace TankTrouble
     private:
         void onQuit();
         bool updateScoreboard();
+        void showScoreNotice(const PlayerInfo& player, uint32_t points);
+        bool hideScoreNotice();
 
         Controller* ctl;
+        Gtk::Overlay battleArea;
         GameArea gameArea;
+        Gtk::Revealer scoreNotice;
+        Gtk::Label scoreNoticeLabel;
+        sigc::connection scoreNoticeTimeout;
         Gtk::Box panel;
         Gtk::Label scoreboardTitle;
         Gtk::Box scoreboard;
         std::vector<std::unique_ptr<PlayerInfoItem>> playerInfoItems;
+        std::vector<PlayerInfo> previousPlayers;
         Gtk::Label controlsHint;
         Gtk::Button quitBtn;
         sigc::signal<void> quit_s;
