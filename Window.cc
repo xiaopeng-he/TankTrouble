@@ -121,6 +121,9 @@ namespace TankTrouble
 
     void Window::onGameBegin()
     {
+        auto* online = dynamic_cast<OnlineController*>(ctl.get());
+        if(get_child() != gameLobby.get() || !online || !online->hasJoinedRoom())
+            return;
         remove();
         gameView = std::make_unique<GameView>(ctl.get());
         add(*gameView);
@@ -131,7 +134,7 @@ namespace TankTrouble
 
     void Window::onGameOff()
     {
-        if(!gameLobby)
+        if(!gameLobby || get_child() != gameView.get())
             return;
         resetControls();
         remove();

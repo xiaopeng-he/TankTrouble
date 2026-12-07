@@ -9,13 +9,12 @@ namespace TankTrouble
 
     RoomItem::RoomItem(uint8_t roomId, const std::string& name,
                        uint8_t playerNum, uint8_t capacity,
-                       bool enableJoin):
+                       bool enableJoin, bool joined):
         roomId(roomId)
     {
         set_orientation(Gtk::ORIENTATION_HORIZONTAL);
         set_spacing(20);
-        set_margin_start(12);
-        set_margin_end(12);
+        get_style_context()->add_class("room-row");
 
         roomNameLabel.set_text(name);
         roomNameLabel.set_tooltip_text(name);
@@ -23,14 +22,13 @@ namespace TankTrouble
         roomNameLabel.set_xalign(0.0);
         pack_start(roomNameLabel, Gtk::PACK_EXPAND_WIDGET);
 
-        char buf[10] = {0};
-        sprintf(buf, "%u/%u", playerNum, capacity);
-        playersLabel.set_size_request(30, 20);
-        playersLabel.set_text(buf);
+        playersLabel.set_size_request(40, 20);
+        playersLabel.set_text(std::to_string(playerNum) + "/" + std::to_string(capacity));
         pack_start(playersLabel, Gtk::PACK_SHRINK);
 
-        std::string status = playerNum < capacity ? "空闲" : "对局中";
-        statusLabel.set_size_request(30, 20);
+        const auto status = joined ? "已加入" : playerNum < capacity ? "等待玩家" : "对局中";
+        statusLabel.set_size_request(62, 20);
+        statusLabel.get_style_context()->add_class(joined ? "waiting-info" : "lobby-secondary");
         statusLabel.set_text(status);
         pack_start(statusLabel, Gtk::PACK_SHRINK);
 

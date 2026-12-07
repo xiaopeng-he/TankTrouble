@@ -5,6 +5,7 @@
 #ifndef TANK_TROUBLE_DATA_H
 #define TANK_TROUBLE_DATA_H
 #include <string>
+#include <vector>
 
 namespace TankTrouble
 {
@@ -28,6 +29,15 @@ namespace TankTrouble
                  RoomStatus status):
                 roomId_(id), roomName_(name), roomCap_(cap), playerNum_(playerNum),
                 roomStatus_(status) {}
+    };
+
+    enum class RoomJoinState { Idle, Joining, Rejected };
+
+    struct LobbyInfo
+    {
+        std::vector<RoomInfo> rooms;
+        uint8_t joinedRoomId;
+        RoomJoinState joinState;
     };
 
     struct PlayerInfo
