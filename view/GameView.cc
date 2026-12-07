@@ -13,6 +13,8 @@ namespace TankTrouble
     {
         gameArea.set_size_request(GAME_VIEW_WIDTH, GAME_VIEW_HEIGHT);
         put(gameArea, 0, 0);
+        controlsHint.set_text("↑ ↓ 前进／后退\n← → 左转／右转\n空格键开火");
+        put(controlsHint, GAME_VIEW_WIDTH + 6, GAME_VIEW_HEIGHT - 125);
         quitBtn.set_label("退出");
         quitBtn.set_size_request(50, 40);
         quitBtn.set_can_focus(false);

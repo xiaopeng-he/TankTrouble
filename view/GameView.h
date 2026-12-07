@@ -23,6 +23,7 @@ namespace TankTrouble
         Controller* ctl;
         GameArea gameArea;
         std::vector<PlayerInfoItem> playerInfoItems;
+        Gtk::Label controlsHint;
         Gtk::Button quitBtn;
         sigc::signal<void> quit_s;
     };
