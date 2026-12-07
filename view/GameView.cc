@@ -11,6 +11,8 @@ namespace TankTrouble
 {
     namespace
     {
+        constexpr char drivingHint[] = "↑ ↓ 前进／后退\n← → 左转／右转\n空格键开火";
+
         void addBattleStyles(const Glib::RefPtr<Gdk::Screen>& screen)
         {
             static const bool installed = [&screen] {
@@ -38,6 +40,7 @@ namespace TankTrouble
 .battle-panel .ammo-gauge block.filled { background-color: #8debd9; border-color: #8debd9; }
 .battle-panel .ammo-gauge block.empty { background-color: #2b4650; border-color: #59727a; }
 .battle-panel .controls-hint { color: #bed4d8; font-size: 12px; }
+.battle-panel .round-status { color: #f0c585; font-weight: bold; }
 .practice-card { border-top: 3px solid #e9b56d; padding-top: 8px; }
 .practice-progress { color: #f0c585; font-size: 12px; font-weight: bold; }
 .practice-title { color: #f5faf8; font-size: 22px; font-weight: bold; }
@@ -124,7 +127,7 @@ namespace TankTrouble
         ammoPanel.show_all_children();
         panel.pack_start(ammoPanel, Gtk::PACK_SHRINK);
 
-        controlsHint.set_text("↑ ↓ 前进／后退\n← → 左转／右转\n空格键开火");
+        controlsHint.set_text(drivingHint);
         controlsHint.set_xalign(0.0);
         controlsHint.get_style_context()->add_class("controls-hint");
         panel.pack_start(controlsHint, Gtk::PACK_SHRINK);
@@ -196,7 +199,31 @@ namespace TankTrouble
         }
         previousPlayers = std::move(players);
         updateAmmo();
+        updateControlsHint();
         return true;
+    }
+
+    void GameView::updateControlsHint()
+    {
+        const auto round = ctl->getOnlineRoundStatus();
+        std::string hint = drivingHint;
+        if(round)
+        {
+            if(round->remainingTanks == 0)
+                hint = "本回合平局\n等待下一回合";
+            else if(round->remainingTanks == 1)
+                hint = round->localAlive ? "你赢得本回合\n等待下一回合" : "本回合结束\n等待下一回合";
+            else if(!round->localAlive)
+                hint = "本回合观战\n场上剩余 " + std::to_string(round->remainingTanks) +
+                       " 辆坦克\n下一回合重新出战";
+        }
+        if(controlsHint.get_text() == hint)
+            return;
+        controlsHint.set_text(hint);
+        if(hint == drivingHint)
+            controlsHint.get_style_context()->remove_class("round-status");
+        else
+            controlsHint.get_style_context()->add_class("round-status");
     }
 
     void GameView::updatePractice(PracticeStage stage, const std::vector<PlayerInfo>& players)

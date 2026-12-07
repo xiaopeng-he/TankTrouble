@@ -26,6 +26,7 @@ namespace TankTrouble
         void start() override;
         void quitGame() override;
         std::optional<int> getLocalAmmo() override;
+        std::optional<OnlineRoundStatus> getOnlineRoundStatus() override;
         void login(const std::string& name);
         bool isReady() const {return handshakeSuccess.load();}
         void createNewRoom(const std::string& name, uint8_t cap);
@@ -61,6 +62,7 @@ namespace TankTrouble
         std::atomic<bool> handshakeSuccess;
         uint32_t userId;
         std::optional<int> localAmmo;
+        std::optional<OnlineRoundStatus> roundStatus;
 
         Codec codec;
         std::string nickname;

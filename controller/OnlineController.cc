@@ -276,6 +276,8 @@ namespace TankTrouble
         {
             std::lock_guard<std::mutex> lock(mu);
             localAmmo.reset();
+            roundStatus.reset();
+            snapshot = std::make_shared<ObjectList>();
         }
         auto players = message.getArray<StructField<uint8_t, std::string>>("players_info");
         const auto localNickname = getUserInfo().nickname_;
@@ -328,6 +330,12 @@ namespace TankTrouble
         return localAmmo;
     }
 
+    std::optional<OnlineRoundStatus> OnlineController::getOnlineRoundStatus()
+    {
+        std::lock_guard<std::mutex> lock(mu);
+        return roundStatus;
+    }
+
     void OnlineController::onObjectsUpdate(Message message, Buffer& tail)
     {
         std::lock_guard<std::mutex> lg(mu);
@@ -359,6 +367,8 @@ namespace TankTrouble
             memcpy(&angle, &angle_, sizeof(double));
             (*snapshot)[tankId] = std::make_unique<Tank>(tankId, util::Vec(x, y), angle, colorMap[tankId]);
         }
+        if(localTankId != 0)
+            roundStatus = OnlineRoundStatus{tanks.length(), snapshot->count(localTankId) != 0};
         for(int i = 0; i < shells.length(); i++)
         {
             auto x_ = shells.get(i).get<uint64_t>("x");
