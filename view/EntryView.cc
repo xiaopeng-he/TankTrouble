@@ -62,7 +62,7 @@ namespace TankTrouble
         practiceBtn("射击练习", "从直线命中到借墙反弹"),
         localBtn("单人游戏", "选择轻松或标准难度"),
         onlineBtn("多人对战", "加入或创建 2–4 人房间"),
-        controls("方向键驾驶     空格键开火"),
+        controls("方向键或 WASD 驾驶     空格键开火"),
         difficultyPopover(localBtn),
         difficultyOptions(Gtk::ORIENTATION_VERTICAL, 7),
         easyBtn("轻松", "对手闪避较慢，进攻间隔更长"),

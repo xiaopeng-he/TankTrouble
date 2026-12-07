@@ -4,6 +4,7 @@
 
 #include "Window.h"
 
+#include <algorithm>
 #include <memory>
 #include "view/GameView.h"
 #include "view/GameLobby.h"
@@ -150,9 +151,46 @@ namespace TankTrouble
 
     void Window::resetControls()
     {
-        for(auto& key : movementKeys)
-            key.pressed = false;
+        for(auto& axis : drivingAxes)
+            axis.held.clear();
         spacePressed = false;
+    }
+
+    const Window::DrivingDirection* Window::DrivingAxis::direction(guint keyval) const
+    {
+        if(keyval == first.arrow || keyval == first.letter)
+            return &first;
+        if(keyval == second.arrow || keyval == second.letter)
+            return &second;
+        return nullptr;
+    }
+
+    const Window::DrivingDirection* Window::DrivingAxis::active() const
+    {
+        return held.empty() ? nullptr : direction(held.back());
+    }
+
+    bool Window::DrivingAxis::handle(guint keyval, bool pressed, Controller& controller)
+    {
+        if(!direction(keyval))
+            return false;
+        const auto it = std::find(held.begin(), held.end(), keyval);
+        if(pressed == (it != held.end()))
+            return true;
+        const auto previous = active();
+        if(pressed)
+            held.push_back(keyval);
+        else
+            held.erase(it);
+        const auto current = active();
+        if(previous != current)
+        {
+            if(previous)
+                controller.dispatchEvent(new ControlEvent(previous->stop));
+            if(current)
+                controller.dispatchEvent(new ControlEvent(current->start));
+        }
+        return true;
     }
 
     bool Window::handleGameKey(guint keyval, bool pressed)
@@ -170,17 +208,9 @@ namespace TankTrouble
         if(gameView->isPaused())
             return keyval == GDK_KEY_space;
 
-        for(auto& key : movementKeys)
-        {
-            if(keyval != key.keyval)
-                continue;
-            if(key.pressed != pressed)
-            {
-                key.pressed = pressed;
-                ctl->dispatchEvent(new ControlEvent(pressed ? key.start : key.stop));
-            }
-            return true;
-        }
+        for(auto& axis : drivingAxes)
+            if(axis.handle(gdk_keyval_to_lower(keyval), pressed, *ctl))
+                return true;
 
         if(keyval != GDK_KEY_space)
             return false;
@@ -192,6 +222,9 @@ namespace TankTrouble
 
     bool Window::on_key_press_event(GdkEventKey* event)
     {
+        if((event->state & (GDK_CONTROL_MASK | GDK_MOD1_MASK | GDK_SUPER_MASK)) &&
+           g_unichar_isalpha(gdk_keyval_to_unicode(event->keyval)))
+            return Gtk::Window::on_key_press_event(event);
         return handleGameKey(event->keyval, true) || Gtk::Window::on_key_press_event(event);
     }
 
@@ -204,11 +237,9 @@ namespace TankTrouble
     {
         if(isPlaying())
         {
-            for(const auto& key : movementKeys)
-            {
-                if(key.pressed)
-                    ctl->dispatchEvent(new ControlEvent(key.stop));
-            }
+            for(const auto& axis : drivingAxes)
+                if(const auto direction = axis.active())
+                    ctl->dispatchEvent(new ControlEvent(direction->stop));
         }
         resetControls();
         escapePressed = false;

@@ -7,6 +7,7 @@
 #include <gtkmm.h>
 #include <array>
 #include <memory>
+#include <vector>
 #include "view/EntryView.h"
 #include "view/LoginView.h"
 #include "Controller.h"
@@ -65,19 +66,29 @@ namespace TankTrouble
         void resetControls();
         bool handleGameKey(guint keyval, bool pressed);
 
-        struct MovementKey
+        struct DrivingDirection
         {
-            guint keyval;
+            guint arrow;
+            guint letter;
             ControlEvent::Operation start;
             ControlEvent::Operation stop;
-            bool pressed = false;
         };
 
-        std::array<MovementKey, 4> movementKeys {{
-            {GDK_KEY_Up, ControlEvent::Forward, ControlEvent::StopForward},
-            {GDK_KEY_Down, ControlEvent::Backward, ControlEvent::StopBackward},
-            {GDK_KEY_Left, ControlEvent::RotateCCW, ControlEvent::StopRotateCCW},
-            {GDK_KEY_Right, ControlEvent::RotateCW, ControlEvent::StopRotateCW}
+        struct DrivingAxis
+        {
+            DrivingDirection first;
+            DrivingDirection second;
+            std::vector<guint> held;
+            const DrivingDirection* direction(guint keyval) const;
+            const DrivingDirection* active() const;
+            bool handle(guint keyval, bool pressed, Controller& controller);
+        };
+
+        std::array<DrivingAxis, 2> drivingAxes {{
+            {{GDK_KEY_Up, GDK_KEY_w, ControlEvent::Forward, ControlEvent::StopForward},
+             {GDK_KEY_Down, GDK_KEY_s, ControlEvent::Backward, ControlEvent::StopBackward}, {}},
+            {{GDK_KEY_Left, GDK_KEY_a, ControlEvent::RotateCCW, ControlEvent::StopRotateCCW},
+             {GDK_KEY_Right, GDK_KEY_d, ControlEvent::RotateCW, ControlEvent::StopRotateCW}, {}}
         }};
         bool spacePressed = false;
         bool escapePressed = false;

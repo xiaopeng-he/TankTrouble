@@ -11,7 +11,7 @@ namespace TankTrouble
 {
     namespace
     {
-        constexpr char drivingHint[] = "↑ ↓ 前进／后退\n← → 左转／右转\n空格键开火";
+        constexpr char drivingHint[] = "↑ ↓ 或 W S　前进／后退\n← → 或 A D　左转／右转\n空格键开火";
 
         void addBattleStyles(const Glib::RefPtr<Gdk::Screen>& screen)
         {
@@ -240,7 +240,7 @@ namespace TankTrouble
                 case PracticeStage::Ricochet:
                     practiceProgress.set_text("射击练习   2 / 2");
                     practiceTitle.set_text("借墙反弹");
-                    practiceHint.set_text("轻按 ← 转向金色折点，按空格键让炮弹反弹击靶。");
+                    practiceHint.set_text("轻按 ← 或 A 转向金色折点，按空格键反弹击靶。");
                     break;
                 case PracticeStage::Free:
                     practiceProgress.set_text("射击练习   已通关");
