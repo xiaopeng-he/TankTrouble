@@ -8,7 +8,6 @@
 #include <atomic>
 #include <memory>
 #include <vector>
-#include <unordered_map>
 #include "Controller.h"
 #include "Object.h"
 #include "util/Vec.h"
@@ -67,15 +66,6 @@ namespace TankTrouble
         Object::PosInfo getBouncedPosition(const Object::PosInfo& cur, const Object::PosInfo& next, int blockId);
 
         void initBlocks();
-        struct PairHash
-        {
-            template<typename T1, typename T2>
-            size_t operator()(const std::pair<T1, T2>& p) const
-            {
-                return std::hash<T1>()(p.first) ^ std::hash<T2>()(p.second);
-            }
-        };
-        static std::vector<Object::PosInfo> getRandomPositions(int num);
         bool getSmithPosition(Object::PosInfo& pos);
         bool getMyPosition(Object::PosInfo& pos);
 

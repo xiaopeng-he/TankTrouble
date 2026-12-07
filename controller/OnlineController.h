@@ -28,7 +28,8 @@ namespace TankTrouble
         std::optional<int> getLocalAmmo() override;
         std::optional<OnlineRoundStatus> getOnlineRoundStatus() override;
         void login(const std::string& name);
-        bool isReady() const {return handshakeSuccess.load();}
+        bool isReady() const {return connectionState.load() == ConnectionState::Ready;}
+        bool isDisconnected() const {return connectionState.load() == ConnectionState::Disconnected;}
         void createNewRoom(const std::string& name, uint8_t cap);
         void joinRoom(uint8_t roomId);
         OnlineUser getUserInfo();
@@ -37,7 +38,7 @@ namespace TankTrouble
 
     private:
         void run();
-        void sendLoginMessage(const TcpConnectionPtr& conn);
+        void onTcpConnection(const TcpConnectionPtr& conn);
         void sendControlMessage(uint8_t action, uint8_t enable);
         void controlEventHandler(ev::Event *event);
 
@@ -52,14 +53,14 @@ namespace TankTrouble
 
         void udpRead();
         void udpHandshake();
-        void checkRetransmission();
 
         Window* interface;
         Inet4Address serverAddress;
         std::unique_ptr<TcpClient> client;
         int udpSocket;
         std::unique_ptr<ev::reactor::Channel> udpChannel;
-        std::atomic<bool> handshakeSuccess;
+        enum class ConnectionState { Connecting, Ready, Disconnected };
+        std::atomic<ConnectionState> connectionState{ConnectionState::Connecting};
         uint32_t userId;
         std::optional<int> localAmmo;
         std::optional<OnlineRoundStatus> roundStatus;

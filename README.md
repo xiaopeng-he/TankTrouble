@@ -1,28 +1,33 @@
 # TankTrouble: 用c++17打造支持单机/联网的坦克动荡游戏(linux版)
 
-**本仓库是 TankTrouble 的linux PC端，TankTrouble 服务器在另一个仓库中**
+本仓库是 TankTrouble 的 Linux 桌面客户端。单机和同屏双人可以直接运行，联网对战还需启动配套服务端。
 
-[TankTroubleServer](https://github.com/xiaopeng-he/TankTroubleServer)
+开发、测试和打包见[项目知识库](docs/knowledge-base.md)。部署联机房间见[配套服务端安装指南](https://github.com/xiaopeng-he/TankTroubleServer/blob/feat/maze-spawns/README.md)。
 
-### Debian 13 试玩包
+### Debian 13 安装包
 
-在 Debian 13 amd64 上，下载试玩包后可用 APT 安装。安装完成后，从应用菜单启动 **TankTrouble**。
+在 Debian 13 amd64 上，取得 0.1.0 安装包后可用 APT 安装。安装完成后，从应用菜单启动 **TankTrouble**。
 
 ```bash
-sudo apt install ./tanktrouble_0.1.0~preview7_amd64.deb
+sudo apt install ./tanktrouble_0.1.0_amd64.deb
 ```
 
 射击练习、单人游戏和同屏双人都可以离线游玩。联网对战需要可访问的 TankTroubleServer。
+
+随机迷宫中，两辆坦克的出生点沿通道至少相隔四格，中间至少要转一次弯。每辆车开局都朝向一条通道，可以直接前进。联机时由房间所在的服务器选择出生点。
 
 坦克出局时，战场会在它最后出现的位置显示一个短暂的橙色光环。观战时也能看到每辆坦克的出局位置。
 
 ### 从源代码构建
 
 ```bash
-sudo apt install build-essential cmake pkg-config libgtkmm-3.0-dev
-git submodule update --init --recursive
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+sudo apt update
+sudo apt install git build-essential cmake pkg-config patch libgtkmm-3.0-dev fonts-noto-cjk
+git clone --branch feat/maze-spawns --recurse-submodules https://github.com/xiaopeng-he/TankTrouble.git
+cd TankTrouble
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON
 cmake --build build --parallel
+ctest --test-dir build --output-on-failure
 ./build/TankTrouble
 ```
 
@@ -62,6 +67,8 @@ cpack --config build/CPackConfig.cmake -G DEB -B build/packages
 
 
 多人模式支持在登录界面填写服务器 IPv4 地址和 TCP 端口。服务端还需开放 TCP 端口加一的 UDP 端口。客户端完成 TCP 登录和 UDP 握手后进入大厅。
+
+如果服务器关闭连接，客户端会返回登录页，并保留昵称、地址和端口。服务器恢复后，按回车或点击「重新连接」即可重新进入大厅，再选择房间。
 
 多人对战中，提前出局可以观战，侧栏显示还剩几辆坦克。回合结束后所有玩家会在新地图重新出战。大厅显示你的累计得分，房间比分单独计算。
 

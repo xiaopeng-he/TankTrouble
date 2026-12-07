@@ -38,9 +38,8 @@ namespace TankTrouble
         Controller(),
         interface(win),
         serverAddress(serverAddr),
-        joinedRoomId(0),
         udpSocket(-1),
-        handshakeSuccess(false)
+        joinedRoomId(0)
     {
         knockoutTrackingReady = false;
         codec.registerHandler(MSG_LOGIN_RESP,
@@ -61,11 +60,12 @@ namespace TankTrouble
 
     OnlineController::~OnlineController()
     {
+        // Closing the connection ourselves must not post a disconnect notice.
+        connectionState.store(ConnectionState::Disconnected);
         if(!controlThread.joinable())
             return;
 
         controlLoop->queueInLoop([this] {
-            handshakeSuccess = true;
             if(udpChannel)
             {
                 udpChannel->disableAll();
@@ -94,7 +94,7 @@ namespace TankTrouble
         controlLoop = &loop;
         client = std::make_unique<TcpClient>(controlLoop, serverAddress);
         client->setMessageCallback(std::bind(&Codec::handleMessage, &codec, _1, _2, _3));
-        client->setConnectionCallback(std::bind(&OnlineController::sendLoginMessage, this, _1));
+        client->setConnectionCallback(std::bind(&OnlineController::onTcpConnection, this, _1));
         auto* controlEvent = new ControlEvent;
         loop.addEventListener(controlEvent,
                               [this](ev::Event* event){this->controlEventHandler(event);});
@@ -167,12 +167,18 @@ namespace TankTrouble
     bool OnlineController::isMatchReady()
     {
         std::lock_guard<std::mutex> lock(roomsInfoMu);
-        return matchState == MatchState::Ready;
+        return !isDisconnected() && matchState == MatchState::Ready;
     }
 
-    void OnlineController::sendLoginMessage(const TcpConnectionPtr& conn)
+    void OnlineController::onTcpConnection(const TcpConnectionPtr& conn)
     {
         if(!conn->connected())
+        {
+            if(connectionState.exchange(ConnectionState::Disconnected) != ConnectionState::Disconnected)
+                interface->notifyDisconnected();
+            return;
+        }
+        if(connectionState.load() != ConnectionState::Connecting)
             return;
         udpSocket = socket(AF_INET, SOCK_DGRAM, 0);
         if(udpSocket < 0)
@@ -224,6 +230,8 @@ namespace TankTrouble
 
     void OnlineController::onLoginSuccess(const TcpConnectionPtr& conn, Message message, ev::Timestamp)
     {
+        if(connectionState.load() != ConnectionState::Connecting)
+            return;
         std::string name = message.getField<Field<std::string>>("nickname").get();
         uint32_t score = message.getField<Field<uint32_t>>("score").get();
         userId = message.getField<Field<uint32_t>>("user_id").get();
@@ -443,7 +451,7 @@ namespace TankTrouble
         struct sockaddr servAddr{};
         auto len = static_cast<socklen_t>(sizeof(servAddr));
         ssize_t n = ::recvfrom(udpSocket, buf, sizeof(buf), 0, &servAddr, &len);
-        if(n < static_cast<ssize_t>(HeaderLen))
+        if(n < static_cast<ssize_t>(HeaderLen) || isDisconnected())
             return;
         Buffer data;
         data.append(buf, n);
@@ -462,7 +470,8 @@ namespace TankTrouble
                 Message message = codec.getEmptyMessage(MSG_UDP_HANDSHAKE);
                 message.fill(&data);
                 std::string ack = message.getField<Field<std::string>>("msg").get();
-                if(ack == "handshake" && !handshakeSuccess.exchange(true))
+                auto expected = ConnectionState::Connecting;
+                if(ack == "handshake" && connectionState.compare_exchange_strong(expected, ConnectionState::Ready))
                     interface->notifyLoginSuccess();
             }
         }
@@ -471,6 +480,8 @@ namespace TankTrouble
 
     void OnlineController::udpHandshake()
     {
+        if(connectionState.load() != ConnectionState::Connecting)
+            return;
         assert(userId != 0);
         Message handshake = codec.getEmptyMessage(MSG_UDP_HANDSHAKE);
         handshake.setField<Field<uint32_t>>("user_id", userId);
@@ -479,13 +490,6 @@ namespace TankTrouble
         Inet4Address servUdpAddr(serverAddress.toIp(), serverAddress.port() + 1);
         sendto(udpSocket, buf.peek(), buf.readableBytes(), 0,
                servUdpAddr.getSockAddr(), static_cast<socklen_t>(sizeof(sockaddr)));
-        controlLoop->runAfter(0.5, [this] () {checkRetransmission();});
-    }
-
-    void OnlineController::checkRetransmission()
-    {
-        if(handshakeSuccess)
-            return;
-        udpHandshake();
+        controlLoop->runAfter(0.5, [this] {udpHandshake();});
     }
 }

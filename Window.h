@@ -6,6 +6,7 @@
 #define TANK_TROUBLE_WINDOW_H
 #include <gtkmm.h>
 #include <array>
+#include <map>
 #include <memory>
 #include <set>
 #include <vector>
@@ -36,6 +37,7 @@ namespace TankTrouble
         void notifyRoomUpdate();
         void notifyGameOn();
         void notifyGameOff();
+        void notifyDisconnected();
 
     private:
 
@@ -44,6 +46,9 @@ namespace TankTrouble
         void onUserChooseOnline();
         void onUserLogin(const std::string& nickname, const std::string& address, uint16_t port);
         bool onLoginTimeout();
+        void closeSession();
+        void showConnectionError(const Glib::ustring& message);
+        void onDisconnected();
         void toEntryView();
 
         void onLoginSuccess();
@@ -62,6 +67,7 @@ namespace TankTrouble
         Glib::Dispatcher roomUpdateNotifier;
         Glib::Dispatcher gameOnNotifier;
         Glib::Dispatcher gameOffNotifier;
+        Glib::Dispatcher disconnectedNotifier;
 
         bool isPlaying() const;
         void resetControls();
@@ -98,6 +104,8 @@ namespace TankTrouble
         };
         std::array<DriverInput, 2> drivers;
         std::set<guint> drivingKeysAwaitingRelease;
+        enum class KeyState { Held, IgnoreUntilRelease };
+        std::map<guint16, KeyState> physicalKeys;
         bool escapePressed = false;
     };
 }

@@ -13,10 +13,11 @@ namespace TankTrouble
         sigc::signal<void, std::string, std::string, uint16_t> signal_login_clicked();
         Glib::SignalProxy<void> signal_back_clicked();
         void setConnecting(bool connecting);
-        void showError(const Glib::ustring& message);
+        void offerReconnect(const Glib::ustring& message);
 
     private:
         void login();
+        void showError(const Glib::ustring& message);
 
         Gtk::Box form;
         Gtk::Label title;

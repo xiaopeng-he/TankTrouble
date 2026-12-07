@@ -44,6 +44,7 @@ namespace TankTrouble
         roomUpdateNotifier.connect(sigc::mem_fun(*this, &Window::onRoomsUpdate));
         gameOnNotifier.connect(sigc::mem_fun(*this, &Window::onGameBegin));
         gameOffNotifier.connect(sigc::mem_fun(*this, &Window::onGameOff));
+        disconnectedNotifier.connect(sigc::mem_fun(*this, &Window::onDisconnected));
 
         entryView.signal_choose_practice().connect([this] { startLocalGame(SoloMode::Practice); });
         entryView.signal_choose_easy().connect([this] { startLocalGame(SoloMode::Easy); });
@@ -58,6 +59,8 @@ namespace TankTrouble
     void Window::notifyGameOn() {gameOnNotifier.emit();}
 
     void Window::notifyGameOff() {gameOffNotifier.emit();}
+
+    void Window::notifyDisconnected() {disconnectedNotifier.emit();}
 
     void Window::onUserChooseLocal()
     {
@@ -96,21 +99,51 @@ namespace TankTrouble
 
     bool Window::onLoginTimeout()
     {
-        ctl.reset();
-        loginView.setConnecting(false);
-        loginView.showError("连接超时，请检查服务器地址和端口后重试。");
+        auto* online = dynamic_cast<OnlineController*>(ctl.get());
+        if(online && get_child() == &loginView)
+        {
+            if(online->isDisconnected())
+                onDisconnected();
+            else if(online->isReady())
+                onLoginSuccess();
+            else
+                showConnectionError("连接超时，请检查服务器地址和端口后重试。");
+        }
         return false;
+    }
+
+    void Window::onDisconnected()
+    {
+        auto* online = dynamic_cast<OnlineController*>(ctl.get());
+        if(online && online->isDisconnected())
+            showConnectionError("与服务器的连接已断开。");
+    }
+
+    void Window::showConnectionError(const Glib::ustring& message)
+    {
+        // The newly focused retry button must only respond to a fresh key press.
+        for(auto& key : physicalKeys)
+            key.second = KeyState::IgnoreUntilRelease;
+        closeSession();
+        add(loginView);
+        loginView.show();
+        loginView.offerReconnect(message);
+    }
+
+    void Window::closeSession()
+    {
+        resetControls();
+        loginTimeout.disconnect();
+        remove();
+        gameView.reset();
+        gameLobby.reset();
+        ctl.reset();
+        escapePressed = false;
     }
 
     void Window::toEntryView()
     {
-        resetControls();
-        remove();
-        loginTimeout.disconnect();
-        if(gameView) gameView.reset();
-        if(gameLobby) gameLobby.reset();
-        if(ctl) ctl.reset();
-        escapePressed = false;
+        closeSession();
         add(entryView);
         entryView.show();
     }
@@ -283,6 +316,9 @@ namespace TankTrouble
 
     bool Window::on_key_press_event(GdkEventKey* event)
     {
+        auto key = physicalKeys.emplace(event->hardware_keycode, KeyState::Held).first;
+        if(key->second == KeyState::IgnoreUntilRelease)
+            return true;
         if((event->state & (GDK_CONTROL_MASK | GDK_MOD1_MASK | GDK_SUPER_MASK)) &&
            g_unichar_isalpha(gdk_keyval_to_unicode(event->keyval)))
             return Gtk::Window::on_key_press_event(event);
@@ -291,6 +327,9 @@ namespace TankTrouble
 
     bool Window::on_key_release_event(GdkEventKey* event)
     {
+        const auto key = physicalKeys.extract(event->hardware_keycode);
+        if(!key.empty() && key.mapped() == KeyState::IgnoreUntilRelease)
+            return true;
         return handleGameKey(event->keyval, false) || Gtk::Window::on_key_release_event(event);
     }
 
@@ -307,6 +346,7 @@ namespace TankTrouble
         }
         resetControls();
         escapePressed = false;
+        physicalKeys.clear();
         return Gtk::Window::on_focus_out_event(event);
     }
 

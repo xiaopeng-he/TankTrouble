@@ -52,7 +52,7 @@ namespace TankTrouble
         form.pack_start(nicknameEntry, Gtk::PACK_SHRINK);
 
         addressEntry.set_max_length(15);
-        addressEntry.set_text("110.40.210.125");
+        addressEntry.set_text("127.0.0.1");
         addressEntry.get_accessible()->set_name("服务器 IPv4 地址");
         portEntry.set_width_chars(6);
         portEntry.set_max_length(5);
@@ -96,6 +96,8 @@ namespace TankTrouble
         nicknameEntry.set_sensitive(!connecting);
         endpoint.set_sensitive(!connecting);
         loginBtn.set_sensitive(!connecting);
+        if(!connecting)
+            loginBtn.set_label("登录");
         status.get_style_context()->remove_class("login-error");
         status.set_text(connecting ? "正在连接服务器…" : "");
         backBtn.set_label(connecting ? "取消" : "返回");
@@ -105,6 +107,14 @@ namespace TankTrouble
     {
         status.get_style_context()->add_class("login-error");
         status.set_text(message);
+    }
+
+    void LoginView::offerReconnect(const Glib::ustring& message)
+    {
+        setConnecting(false);
+        showError(message);
+        loginBtn.set_label("重新连接");
+        loginBtn.grab_focus();
     }
 
     void LoginView::login()

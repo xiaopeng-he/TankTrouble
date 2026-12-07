@@ -1,0 +1,63 @@
+--- a/ev/reactor/TimerQueue.cc
++++ b/ev/reactor/TimerQueue.cc
+@@ -71,6 +71,7 @@
+     {
+         timerChannel->disableAll();
+         timerChannel->remove();
++        ::close(timerFd);
+     }
+
+     Timer::TimerId TimerQueue::addTimer(Timestamp when, double interval, Timer::TimerTask task)
+--- a/ev/reactor/EventLoop.h
++++ b/ev/reactor/EventLoop.h
+@@ -51,6 +51,7 @@
+         void dispatchEvent(Event* event);
+         void assertInLoopThread() const;
+         [[nodiscard]] bool isInLoopThread() const;
++        [[nodiscard]] bool isHandlingEvents() const {assertInLoopThread(); return eventHandling;}
+         [[nodiscard]] bool hasChannel(Channel* channel) const;
+
+     private:
+--- a/ev/net/Connector.cc
++++ b/ev/net/Connector.cc
+@@ -32,20 +32,27 @@
+     void Connector::stop()
+     {
+         started_ = false;
+-        loop_->runInLoop([this] () {stopInLoop();});
++        // Removing a channel that is still in the current poll batch is unsafe.
++        if (loop_->isInLoopThread() && !loop_->isHandlingEvents())
++            stopInLoop();
++        else
++            loop_->queueInLoop([guard = shared_from_this()] { guard->stopInLoop(); });
+     }
+
+     void Connector::stopInLoop()
+     {
+         loop_->assertInLoopThread();
+-        if(state_.load() == Connecting)
++        loop_->cancelTimer(retryTimerId);
++        retryTimerId = 0;
++        if(channel_ && loop_->hasChannel(channel_.get()))
+         {
+             channel_->disableAll();
+             channel_->remove();
+-            channel_.reset();
+-            connectingSocket_.close();
+-            loop_->cancelTimer(retryTimerId);
+         }
++        // A channel detached after connect/error still holds callback references.
++        channel_.reset();
++        connectingSocket_.close();
++        setState(Disconnected);
+     }
+
+     void Connector::startInLoop()
+@@ -125,6 +132,7 @@
+
+     void Connector::retry()
+     {
++        connectingSocket_.close();
+         setState(Disconnected);
+         if (started_)
+         {
