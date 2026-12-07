@@ -29,6 +29,7 @@ namespace TankTrouble
 .entry-mode .mode-description { color: #bed4d8; font-size: 12px; }
 .entry-mode.first-mode .mode-description { color: #214547; }
 .entry-controls { color: #bed4d8; font-size: 12px; }
+.solo-mode-popover { background-color: #14252d; color: #ecf6f6; border-color: #52737a; }
 )CSS");
                 Gtk::StyleContext::add_provider_for_screen(
                     screen, provider, GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
@@ -59,9 +60,13 @@ namespace TankTrouble
         menu(Gtk::ORIENTATION_VERTICAL, 9),
         title("TankTrouble"),
         practiceBtn("射击练习", "静止靶，练习瞄准和反弹"),
-        localBtn("单人游戏", "与 Agent Smith 在随机迷宫对战"),
+        localBtn("单人游戏", "选择轻松或标准难度"),
         onlineBtn("多人对战", "加入或创建 2–4 人房间"),
-        controls("方向键驾驶     空格键开火")
+        controls("方向键驾驶     空格键开火"),
+        difficultyPopover(localBtn),
+        difficultyOptions(Gtk::ORIENTATION_VERTICAL, 7),
+        easyBtn("轻松", "对手闪避较慢，进攻间隔更长"),
+        standardBtn("标准", "原有的 Agent Smith 挑战")
     {
         addMenuStyles(get_screen());
         get_style_context()->add_class("entry-screen");
@@ -85,6 +90,20 @@ namespace TankTrouble
 
         preview.signal_draw().connect(sigc::mem_fun(*this, &EntryView::drawPreview));
         pack_start(preview, Gtk::PACK_EXPAND_WIDGET);
+        difficultyPopover.set_position(Gtk::POS_RIGHT);
+        difficultyPopover.get_style_context()->add_class("solo-mode-popover");
+        difficultyOptions.set_margin_top(12);
+        difficultyOptions.set_margin_bottom(12);
+        difficultyOptions.set_margin_start(12);
+        difficultyOptions.set_margin_end(12);
+        difficultyOptions.pack_start(easyBtn, Gtk::PACK_SHRINK);
+        difficultyOptions.pack_start(standardBtn, Gtk::PACK_SHRINK);
+        difficultyPopover.add(difficultyOptions);
+        difficultyOptions.show_all();
+        localBtn.signal_clicked().connect([this] { difficultyPopover.popup(); });
+        easyBtn.signal_clicked().connect([this] { difficultyPopover.popdown(); });
+        standardBtn.signal_clicked().connect([this] { difficultyPopover.popdown(); });
+
         set_size_request(WINDOW_WIDTH, WINDOW_HEIGHT);
         show_all_children();
     }
@@ -159,7 +178,8 @@ namespace TankTrouble
         return true;
     }
 
-    Glib::SignalProxy<void> EntryView::signal_choose_local() {return localBtn.signal_clicked();}
+    Glib::SignalProxy<void> EntryView::signal_choose_local() {return standardBtn.signal_clicked();}
+    Glib::SignalProxy<void> EntryView::signal_choose_easy() {return easyBtn.signal_clicked();}
     Glib::SignalProxy<void> EntryView::signal_choose_online() {return onlineBtn.signal_clicked();}
     Glib::SignalProxy<void> EntryView::signal_choose_practice() {return practiceBtn.signal_clicked();}
 }

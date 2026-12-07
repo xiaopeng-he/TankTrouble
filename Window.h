@@ -14,6 +14,7 @@ namespace TankTrouble
 {
     class GameView;
     class GameLobby;
+    enum class SoloMode;
 
     class Window : public Gtk::Window
     {
@@ -31,7 +32,7 @@ namespace TankTrouble
     private:
 
         void onUserChooseLocal();
-        void startSoloGame(bool practice);
+        void startSoloGame(SoloMode mode);
         void onUserChooseOnline();
         void onUserLogin(const std::string& nickname);
         void toEntryView();

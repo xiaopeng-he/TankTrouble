@@ -22,7 +22,7 @@ make
 
 **入口可以选择单人对战、射击练习或联网对战。**
 
-射击练习保留随机迷宫和炮弹反弹，练习靶保持静止且不会开火。用方向键驾驶，按空格键开火。
+射击练习保留随机迷宫和炮弹反弹，练习靶保持静止且不会开火。单人游戏可选择轻松或标准难度。轻松难度的 Agent Smith 仍会追击和开火，闪避较慢，进攻决策的间隔更长。用方向键驾驶，按空格键开火。
 
 ![entry](https://github.com/JustDoIt0910/MarkDownPictures/blob/main/TankTrouble/entry.png)
 

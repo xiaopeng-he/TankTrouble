@@ -33,9 +33,11 @@ namespace TankTrouble
 {
     class AgentSmith;
 
+    enum class SoloMode { Practice, Easy, Standard };
+
     class LocalController : public Controller {
     public:
-        explicit LocalController(bool practice = false);
+        explicit LocalController(SoloMode mode = SoloMode::Standard);
         ~LocalController() override;
         void start() override;
 
@@ -74,6 +76,7 @@ namespace TankTrouble
         std::vector<int> shellPossibleCollisionBlocks[HORIZON_GRID_NUMBER][VERTICAL_GRID_NUMBER][8];
         std::vector<int> tankPossibleCollisionBlocks[HORIZON_GRID_NUMBER][VERTICAL_GRID_NUMBER];
         uint64_t globalSteps;
+        const SoloMode mode;
 
         friend class AgentSmith;
         friend class DodgeStrategy;
