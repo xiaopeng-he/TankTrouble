@@ -6,11 +6,13 @@
 
 namespace TankTrouble
 {
-    ControlEvent::ControlEvent(ControlEvent::Operation op):
+    ControlEvent::ControlEvent(Operation op, Seat seat):
         ev::Event("ControlEvent", 1),
-        op(op) {}
+        op(op), playerSeat(seat) {}
 
     ControlEvent::ControlEvent(): ControlEvent(StopForward){}
 
     ControlEvent::Operation ControlEvent::operation() const {return op;}
+
+    ControlEvent::Seat ControlEvent::seat() const {return playerSeat;}
 }

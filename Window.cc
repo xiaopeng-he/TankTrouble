@@ -4,6 +4,7 @@
 
 #include "Window.h"
 
+#include <algorithm>
 #include <memory>
 #include "view/GameView.h"
 #include "view/GameLobby.h"
@@ -13,6 +14,20 @@
 
 namespace TankTrouble
 {
+    namespace
+    {
+        bool isEnter(guint keyval)
+        {
+            return keyval == GDK_KEY_Return || keyval == GDK_KEY_KP_Enter;
+        }
+
+        bool isArrow(guint keyval)
+        {
+            return keyval == GDK_KEY_Up || keyval == GDK_KEY_Down ||
+                   keyval == GDK_KEY_Left || keyval == GDK_KEY_Right;
+        }
+    }
+
     Window::Window()
     {
         set_title("TankTrouble");
@@ -30,8 +45,9 @@ namespace TankTrouble
         gameOnNotifier.connect(sigc::mem_fun(*this, &Window::onGameBegin));
         gameOffNotifier.connect(sigc::mem_fun(*this, &Window::onGameOff));
 
-        entryView.signal_choose_practice().connect([this] { startSoloGame(SoloMode::Practice); });
-        entryView.signal_choose_easy().connect([this] { startSoloGame(SoloMode::Easy); });
+        entryView.signal_choose_practice().connect([this] { startLocalGame(SoloMode::Practice); });
+        entryView.signal_choose_easy().connect([this] { startLocalGame(SoloMode::Easy); });
+        entryView.signal_choose_duel().connect([this] { startLocalGame(SoloMode::Duel); });
         entryView.show();
     }
 
@@ -45,17 +61,17 @@ namespace TankTrouble
 
     void Window::onUserChooseLocal()
     {
-        startSoloGame(SoloMode::Standard);
+        startLocalGame(SoloMode::Standard);
     }
 
-    void Window::startSoloGame(SoloMode mode)
+    void Window::startLocalGame(SoloMode mode)
     {
         remove();
         ctl = std::make_unique<LocalController>(mode);
         ctl->start();
         gameView = std::make_unique<GameView>(ctl.get());
         gameView->signal_quit_game().connect(sigc::mem_fun(*this, &Window::toEntryView));
-        gameView->signal_pause_changed().connect(sigc::mem_fun(*this, &Window::resetControls));
+        gameView->signal_resumed().connect(sigc::mem_fun(*this, &Window::releaseDrivingOnResume));
         add(*gameView);
         gameView->show();
     }
@@ -150,15 +166,81 @@ namespace TankTrouble
 
     void Window::resetControls()
     {
-        for(auto& key : movementKeys)
-            key.pressed = false;
-        spacePressed = false;
+        drivingKeysAwaitingRelease.clear();
+        for(auto& driver : drivers)
+        {
+            for(auto& axis : driver.axes)
+                axis.held.clear();
+            driver.fireKeys.clear();
+        }
+    }
+
+    void Window::releaseDrivingOnResume()
+    {
+        // A held key stays inactive until released. Other keys on its axis are free to drive.
+        for(auto& driver : drivers)
+        {
+            for(auto& axis : driver.axes)
+            {
+                drivingKeysAwaitingRelease.insert(axis.held.begin(), axis.held.end());
+                axis.held.clear();
+            }
+        }
+    }
+
+    const Window::DrivingDirection* Window::DrivingAxis::direction(guint keyval) const
+    {
+        if(keyval == first.arrow || keyval == first.letter)
+            return &first;
+        if(keyval == second.arrow || keyval == second.letter)
+            return &second;
+        return nullptr;
+    }
+
+    const Window::DrivingDirection* Window::DrivingAxis::active() const
+    {
+        return held.empty() ? nullptr : direction(held.back());
+    }
+
+    bool Window::DrivingAxis::handle(guint keyval, bool pressed, Controller* controller,
+                                     ControlEvent::Seat seat)
+    {
+        if(!direction(keyval))
+            return false;
+        const auto it = std::find(held.begin(), held.end(), keyval);
+        if(pressed == (it != held.end()))
+            return true;
+        const auto previous = active();
+        if(pressed)
+            held.push_back(keyval);
+        else
+            held.erase(it);
+        const auto current = active();
+        if(controller && previous != current)
+        {
+            if(previous)
+                controller->dispatchEvent(new ControlEvent(previous->stop, seat));
+            if(current)
+                controller->dispatchEvent(new ControlEvent(current->start, seat));
+        }
+        return true;
     }
 
     bool Window::handleGameKey(guint keyval, bool pressed)
     {
         if(!isPlaying())
+        {
+            // A key held to activate a menu button must be released before it can fire.
+            if(get_child() == &entryView && (keyval == GDK_KEY_space || isEnter(keyval)))
+            {
+                auto& fireKeys = drivers[isEnter(keyval) ? 1 : 0].fireKeys;
+                if(pressed)
+                    fireKeys.insert(keyval);
+                else
+                    fireKeys.erase(keyval);
+            }
             return false;
+        }
 
         if(keyval == GDK_KEY_Escape && gameView->canPause())
         {
@@ -167,31 +249,43 @@ namespace TankTrouble
             escapePressed = pressed;
             return true;
         }
-        if(gameView->isPaused())
-            return keyval == GDK_KEY_space;
-
-        for(auto& key : movementKeys)
+        const bool duel = gameView->isLocalDuel();
+        const bool second = duel && (isArrow(keyval) || isEnter(keyval));
+        const auto seat = second ? ControlEvent::Seat::Two : ControlEvent::Seat::One;
+        auto& driver = drivers[second ? 1 : 0];
+        if(keyval == GDK_KEY_space || (duel && isEnter(keyval)))
         {
-            if(keyval != key.keyval)
-                continue;
-            if(key.pressed != pressed)
+            if(pressed)
             {
-                key.pressed = pressed;
-                ctl->dispatchEvent(new ControlEvent(pressed ? key.start : key.stop));
+                const bool newPress = driver.fireKeys.empty();
+                driver.fireKeys.insert(keyval);
+                if(newPress && !gameView->isPaused())
+                    ctl->dispatchEvent(new ControlEvent(ControlEvent::Fire, seat));
             }
+            else
+                driver.fireKeys.erase(keyval);
             return true;
         }
-
-        if(keyval != GDK_KEY_space)
-            return false;
-        if(pressed && !spacePressed)
-            ctl->dispatchEvent(new ControlEvent(ControlEvent::Fire));
-        spacePressed = pressed;
-        return true;
+        const auto drivingKey = gdk_keyval_to_lower(keyval);
+        const auto blocked = drivingKeysAwaitingRelease.find(drivingKey);
+        if(blocked != drivingKeysAwaitingRelease.end())
+        {
+            if(!pressed)
+                drivingKeysAwaitingRelease.erase(blocked);
+            return true;
+        }
+        Controller* activeController = gameView->isPaused() ? nullptr : ctl.get();
+        for(auto& axis : driver.axes)
+            if(axis.handle(drivingKey, pressed, activeController, seat))
+                return true;
+        return false;
     }
 
     bool Window::on_key_press_event(GdkEventKey* event)
     {
+        if((event->state & (GDK_CONTROL_MASK | GDK_MOD1_MASK | GDK_SUPER_MASK)) &&
+           g_unichar_isalpha(gdk_keyval_to_unicode(event->keyval)))
+            return Gtk::Window::on_key_press_event(event);
         return handleGameKey(event->keyval, true) || Gtk::Window::on_key_press_event(event);
     }
 
@@ -204,10 +298,11 @@ namespace TankTrouble
     {
         if(isPlaying())
         {
-            for(const auto& key : movementKeys)
+            for(const auto seat : {ControlEvent::Seat::One, ControlEvent::Seat::Two})
             {
-                if(key.pressed)
-                    ctl->dispatchEvent(new ControlEvent(key.stop));
+                for(const auto& axis : drivers[static_cast<std::size_t>(seat)].axes)
+                    if(const auto direction = axis.active())
+                        ctl->dispatchEvent(new ControlEvent(direction->stop, seat));
             }
         }
         resetControls();

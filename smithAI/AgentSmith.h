@@ -82,7 +82,7 @@ namespace TankTrouble
 
         Object::PosInfo getShellPosition(int id, uint64_t globalSteps);
 
-        bool checkFeasible(uint64_t step, const Object::PosInfo& tryPos);
+        bool tryStep(uint64_t step, Object::PosInfo& position, int movingStatus);
 
         DodgeStrategy tryRotation(uint64_t globalSteps);
 

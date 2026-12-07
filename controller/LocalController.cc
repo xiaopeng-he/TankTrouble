@@ -12,6 +12,7 @@
 #include "Shell.h"
 #include "smithAI/AgentSmith.h"
 #include <thread>
+#include <cmath>
 #include <cassert>
 
 namespace TankTrouble
@@ -65,18 +66,21 @@ namespace TankTrouble
         Controller(),
         mode(mode),
         globalSteps(0),
-        smith(mode == SoloMode::Practice ? nullptr : std::make_unique<AgentSmith>(this)),
+        smith(mode == SoloMode::Easy || mode == SoloMode::Standard ? std::make_unique<AgentSmith>(this) : nullptr),
         danger(0)
     {
-        localTankId = PLAYER_TANK_ID;
-        playersInfo[PLAYER_TANK_ID] = PlayerInfo("you", RED);
+        localTankId = mode == SoloMode::Duel ? 0 : PLAYER_TANK_ID;
+        playersInfo[PLAYER_TANK_ID] = PlayerInfo(mode == SoloMode::Duel ? "玩家 1" : "you", RED);
         const char* opponent = "Agent Smith";
         if(mode == SoloMode::Practice)
             opponent = "练习靶";
         else if(mode == SoloMode::Easy)
             opponent = "Agent Smith · 轻松";
-        playersInfo[AI_TANK_ID] = PlayerInfo(opponent, GREY);
+        else if(mode == SoloMode::Duel)
+            opponent = "玩家 2";
+        playersInfo[AI_TANK_ID] = PlayerInfo(opponent, mode == SoloMode::Duel ? Color{0.25, 0.85, 0.90} : Color(GREY));
         initAll();
+        publishSnapshot();
     }
 
 
@@ -99,15 +103,29 @@ namespace TankTrouble
 
     void LocalController::setPaused(bool pause)
     {
-        controlLoop->queueInLoop([this, pause] {
-            paused = pause;
-            if(paused)
-            {
-                const auto player = objects.find(PLAYER_TANK_ID);
-                if(player != objects.end())
-                    static_cast<Tank&>(*player->second).stop();
-            }
-        });
+        controlLoop->queueInLoop([this, pause] { applyPause(pause); });
+    }
+
+    void LocalController::applyPause(bool pause)
+    {
+        paused = pause;
+        if(!paused)
+            return;
+        drivers = {};
+        for(int tankId : {PLAYER_TANK_ID, AI_TANK_ID})
+        {
+            if(tankId == AI_TANK_ID && mode != SoloMode::Duel)
+                continue;
+            const auto tank = objects.find(tankId);
+            if(tank != objects.end())
+                static_cast<Tank&>(*tank->second).stop();
+        }
+    }
+
+    std::optional<LocalDuelStatus> LocalController::getLocalDuelStatus()
+    {
+        std::lock_guard<std::mutex> lock(mu);
+        return publishedDuelStatus;
     }
 
     std::optional<PracticeStage> LocalController::getPracticeStage() const
@@ -141,6 +159,13 @@ namespace TankTrouble
         smithAttackStrategy.reset(nullptr);
         util::Id::reset();
         initAll();
+        if(mode == SoloMode::Duel)
+        {
+            drivers[0].apply(static_cast<Tank&>(*objects.at(PLAYER_TANK_ID)));
+            drivers[1].apply(static_cast<Tank&>(*objects.at(AI_TANK_ID)));
+        }
+        else
+            drivers = {};
     }
 
     void LocalController::initAll()
@@ -151,8 +176,9 @@ namespace TankTrouble
                 std::vector<Object::PosInfo>{layout->player, layout->target} : getRandomPositions(2);
         std::unique_ptr<Object> tank(new Tank(util::Id::getTankId(), pos[0].pos, pos[0].angle, RED));
         objects[tank->id()] = std::move(tank);
-        std::unique_ptr<Object> smithTank(new Tank(util::Id::getTankId(), pos[1].pos, pos[1].angle, GREY));
-        objects[smithTank->id()] = std::move(smithTank);
+        auto opponent = std::make_unique<Tank>(util::Id::getTankId(), pos[1].pos, pos[1].angle,
+                                               playersInfo.at(AI_TANK_ID).color_);
+        objects[opponent->id()] = std::move(opponent);
         danger = 0;
         if(smith)
             smith->initAStar(&blocks);
@@ -230,23 +256,41 @@ namespace TankTrouble
         return pos;
     }
 
+    void LocalController::DriverInput::apply(Tank& tank) const
+    {
+        tank.forward(throttle > 0);
+        tank.backward(throttle < 0);
+        tank.rotateCW(turn > 0);
+        tank.rotateCCW(turn < 0);
+    }
+
     void LocalController::controlEventHandler(ev::Event *event)
     {
-        if(paused || roundRestartTicks > 0 || objects.find(PLAYER_TANK_ID) == objects.end()) return;
-        auto* ce = dynamic_cast<ControlEvent*>(event);
-        Tank* me = dynamic_cast<Tank*>(objects[PLAYER_TANK_ID].get());
-        switch (ce->operation())
+        const auto* ce = static_cast<ControlEvent*>(event);
+        const bool second = ce->seat() == ControlEvent::Seat::Two;
+        if(paused || (mode != SoloMode::Duel && (second || roundRestartTicks > 0)))
+            return;
+
+        auto& input = drivers[second ? 1 : 0];
+        const auto tank = objects.find(second ? AI_TANK_ID : PLAYER_TANK_ID);
+        const bool active = roundRestartTicks == 0 && tank != objects.end();
+        switch(ce->operation())
         {
-            case ControlEvent::Forward: me->forward(true); break;
-            case ControlEvent::Backward: me->backward(true); break;
-            case ControlEvent::RotateCW: me->rotateCW(true); break;
-            case ControlEvent::RotateCCW: me->rotateCCW(true); break;
-            case ControlEvent::StopForward: me->forward(false); break;
-            case ControlEvent::StopBackward: me->backward(false); break;
-            case ControlEvent::StopRotateCW: me->rotateCW(false); break;
-            case ControlEvent::StopRotateCCW: me->rotateCCW(false); break;
-            case ControlEvent::Fire: fire(me); break;
+            case ControlEvent::Forward: input.throttle = 1; break;
+            case ControlEvent::Backward: input.throttle = -1; break;
+            case ControlEvent::RotateCW: input.turn = 1; break;
+            case ControlEvent::RotateCCW: input.turn = -1; break;
+            case ControlEvent::StopForward: if(input.throttle == 1) input.throttle = 0; break;
+            case ControlEvent::StopBackward: if(input.throttle == -1) input.throttle = 0; break;
+            case ControlEvent::StopRotateCW: if(input.turn == 1) input.turn = 0; break;
+            case ControlEvent::StopRotateCCW: if(input.turn == -1) input.turn = 0; break;
+            case ControlEvent::Fire:
+                if(active)
+                    fire(static_cast<Tank*>(tank->second.get()));
+                return;
         }
+        if(active)
+            input.apply(static_cast<Tank&>(*tank->second));
     }
 
     void LocalController::updateStrategy(Strategy* strategy)
@@ -281,14 +325,13 @@ namespace TankTrouble
                 return;
             restartRound();
         }
-        ev::Timestamp before = ev::Timestamp::now();
         globalSteps++;
         deletedObjs.clear();
         bool attacking = false;
         for(auto& entry: objects)
         {
             std::unique_ptr<Object>& obj = entry.second;
-            if(obj->id() == AI_TANK_ID)
+            if(smith && obj->id() == AI_TANK_ID)
             {
                 auto* smithTank = dynamic_cast<Tank*>(obj.get());
                 if(smithDodgeStrategy)
@@ -308,61 +351,79 @@ namespace TankTrouble
                 if(smithContactStrategy && !danger && !attacking)
                     smithContactStrategy->update(this, smithTank, globalSteps);
             }
-            Object::PosInfo next = obj->getNextPosition(0, 0);
             Object::PosInfo cur = obj->getCurrentPosition();
-            bool countdown = false;
             if(obj->type() == OBJ_SHELL)
             {
-                auto* shell = dynamic_cast<Shell*>(obj.get());
-                int id = checkShellCollision(cur, next);
-                if(id < 0 || id > MAX_TANK_ID)
+                const auto next = obj->getNextPosition(0, 0);
+                auto& shell = static_cast<Shell&>(*obj);
+                const int wall = checkShellBlockCollision(cur, next);
+                if(wall)
                 {
-                    obj->resetNextPosition(getBouncedPosition(cur, next, id));
-                    countdown = true;
-                }
-                else if(id)
-                {
-                    if((id != shell->tankId() || shell->ttl() < Shell::INITIAL_TTL))
+                    shell.resetNextPosition(getBouncedPosition(cur, next, wall));
+                    if(shell.countDown() <= 0)
                     {
-                        if(mode == SoloMode::Practice && practiceStage == PracticeStage::Ricochet &&
-                           id == AI_TANK_ID && shell->ttl() == Shell::INITIAL_TTL)
-                        {
-                            // A direct shot at this target is a miss. Keep it in play for another try.
-                            deletedObjs.push_back(shell->id());
-                            static_cast<Tank&>(*objects.at(PLAYER_TANK_ID)).getRemainShell();
-                            continue;
-                        }
-                        deletedObjs.push_back(id);
-                        deletedObjs.push_back(shell->id());
-                        if(mode != SoloMode::Practice || id == AI_TANK_ID)
-                        {
-                            std::lock_guard<std::mutex> lock(playersInfoMu);
-                            const int scorer = id == PLAYER_TANK_ID ? AI_TANK_ID : PLAYER_TANK_ID;
-                            playersInfo[scorer].score_++;
-                        }
-                        roundRestartTicks = RoundRestartTicks;
-                        break;
+                        deletedObjs.push_back(shell.id());
+                        const auto owner = objects.find(shell.tankId());
+                        if(owner != objects.end())
+                            static_cast<Tank&>(*owner->second).getRemainShell();
                     }
                 }
-                if(countdown && shell->countDown() <= 0)
-                {
-                    deletedObjs.push_back(shell->id());
-                    if(objects.find(shell->tankId()) != objects.end())
-                        dynamic_cast<Tank*>(objects[shell->tankId()].get())->getRemainShell();
-                }
+                else if(recordTankHits(shell, next.pos) && mode != SoloMode::Duel)
+                    break;
             }
             else
             {
-                auto* tank = dynamic_cast<Tank*>(obj.get());
-                int id = checkTankBlockCollision(cur, next);
-                if(id)
-                    obj->resetNextPosition(cur);
+                obj->resetNextPosition(nextTankPosition(cur, obj->getMovingStatus()));
             }
-            obj->moveToNextPosition();
+            if(mode != SoloMode::Duel)
+                obj->moveToNextPosition();
         }
         for(int id: deletedObjs)
             objects.erase(id);
+        if(mode == SoloMode::Duel)
+        {
+            // Both players' shots see the same start-of-tick tank positions.
+            for(auto& entry : objects)
+                entry.second->moveToNextPosition();
+        }
+        const bool firstAlive = objects.count(PLAYER_TANK_ID) != 0;
+        const bool secondAlive = objects.count(AI_TANK_ID) != 0;
+        if(!firstAlive || !secondAlive)
+        {
+            if(firstAlive != secondAlive && (mode != SoloMode::Practice || firstAlive))
+            {
+                std::lock_guard<std::mutex> lock(playersInfoMu);
+                ++playersInfo.at(firstAlive ? PLAYER_TANK_ID : AI_TANK_ID).score_;
+            }
+            roundRestartTicks = RoundRestartTicks;
+        }
+        publishSnapshot();
+    }
+
+    void LocalController::publishSnapshot()
+    {
+        std::optional<LocalDuelStatus> duel;
+        if(mode == SoloMode::Duel)
+        {
+            auto& status = duel.emplace();
+            std::lock_guard<std::mutex> lock(playersInfoMu);
+            for(std::size_t i = 0; i < status.ammo.size(); ++i)
+            {
+                const int tankId = i == 0 ? PLAYER_TANK_ID : AI_TANK_ID;
+                const auto tank = objects.find(tankId);
+                if(tank != objects.end())
+                    status.ammo[i] = static_cast<const Tank&>(*tank->second).remainShells();
+                status.scores[i] = playersInfo.at(tankId).score_;
+            }
+            if(!status.ammo[0] && !status.ammo[1])
+                status.result = LocalDuelStatus::Result::Draw;
+            else if(!status.ammo[0])
+                status.result = LocalDuelStatus::Result::PlayerTwoWins;
+            else if(!status.ammo[1])
+                status.result = LocalDuelStatus::Result::PlayerOneWins;
+        }
         std::lock_guard<std::mutex> lg(mu);
+        publishedDuelStatus = duel;
         if(!snapshot.unique())
             snapshot.reset(new ObjectList);
         assert(snapshot.unique());
@@ -377,15 +438,6 @@ namespace TankTrouble
                 (*snapshot)[obj->id()] = std::unique_ptr<Object>(
                         new Shell(*dynamic_cast<Shell*>(obj.get())));
         }
-        ev::Timestamp after = ev::Timestamp::now();
-        //std::cout << (after - before)<< std::endl;
-    }
-
-    int LocalController::checkShellCollision(const Object::PosInfo& curPos, const Object::PosInfo& nextPos)
-    {
-        int collisionBlock = checkShellBlockCollision(curPos, nextPos);
-        if(collisionBlock) return collisionBlock;
-        return checkShellTankCollision(curPos, nextPos);
     }
 
     int LocalController::checkShellBlockCollision(const Object::PosInfo& curPos, const Object::PosInfo& nextPos)
@@ -425,39 +477,134 @@ namespace TankTrouble
         return 0;
     }
 
-    int LocalController::checkShellTankCollision(const Object::PosInfo& curPos, const Object::PosInfo& nextPos)
+    bool LocalController::recordTankHits(const Shell& shell, const util::Vec& nextPosition)
     {
-        for(int id = MIN_TANK_ID; id <= MAX_TANK_ID; id++)
+        const bool bounced = shell.ttl() < Shell::INITIAL_TTL;
+        bool destroyedTank = false;
+        for(int id : {PLAYER_TANK_ID, AI_TANK_ID})
         {
-            if(objects.find(id) == objects.end())
+            const auto tank = objects.find(id);
+            if(tank == objects.end())
                 continue;
-            Tank* tank = dynamic_cast<Tank*>(objects[id].get());
-            auto axis = util::getUnitVectors(tank->getCurrentPosition().angle);
-            if(util::checkRectCircleCollision(axis.first, axis.second, tank->getCurrentPosition().pos, nextPos.pos,
-                                              Tank::TANK_WIDTH - 2, Tank::TANK_HEIGHT - 2, Shell::RADIUS))
-                return id;
+            const auto pose = tank->second->getCurrentPosition();
+            const auto axes = util::getUnitVectors(pose.angle);
+            if(!util::checkRectCircleCollision(axes.first, axes.second, pose.pos, nextPosition,
+                                               Tank::TANK_WIDTH - 2, Tank::TANK_HEIGHT - 2, Shell::RADIUS))
+                continue;
+            if(id == shell.tankId() && !bounced)
+            {
+                if(mode == SoloMode::Duel)
+                    continue;
+                break;
+            }
+            if(mode == SoloMode::Practice && practiceStage == PracticeStage::Ricochet &&
+               id == AI_TANK_ID && !bounced)
+            {
+                // A direct hit in the bank-shot drill recycles the shot and leaves the target in play.
+                deletedObjs.push_back(shell.id());
+                static_cast<Tank&>(*objects.at(PLAYER_TANK_ID)).getRemainShell();
+                return false;
+            }
+            deletedObjs.push_back(id);
+            destroyedTank = true;
+            if(mode != SoloMode::Duel)
+                break;
         }
-        return 0;
+        if(destroyedTank)
+            deletedObjs.push_back(shell.id());
+        return destroyedTank;
     }
 
-    int LocalController::checkTankBlockCollision(const Object::PosInfo& curPos, const Object::PosInfo& nextPos)
+    bool LocalController::tankHitsWall(const Object::PosInfo& pose, util::Vec* separation) const
     {
-        util::Vec grid(MAP_REAL_TO_GRID(curPos.pos.x(), curPos.pos.y()));
-        for(int blockId: tankPossibleCollisionBlocks[static_cast<int>(grid.x())][static_cast<int>(grid.y())])
+        const auto hits = [&](bool horizontal, const util::Vec& center, double width, double length) {
+            if(!util::checkRectRectCollision(horizontal ? 0.0 : 90.0, center, width, length,
+                                             pose.angle, pose.pos, Tank::TANK_WIDTH, Tank::TANK_HEIGHT))
+                return false;
+
+            if(separation)
+            {
+                const auto forward = util::getUnitVector(pose.angle);
+                const double cos = std::abs(forward.x()), sin = std::abs(forward.y());
+                const double spanX = cos * Tank::TANK_HEIGHT + sin * Tank::TANK_WIDTH;
+                const double spanY = sin * Tank::TANK_HEIGHT + cos * Tank::TANK_WIDTH;
+                const auto delta = pose.pos - center;
+                const double overlapX = (spanX + (horizontal ? length : width)) / 2 - std::abs(delta.x());
+                const double overlapY = (spanY + (horizontal ? width : length)) / 2 - std::abs(delta.y());
+                // Clear the nearer wall face, including a short wall's end cap.
+                constexpr double clearance = 1e-7;
+                *separation = overlapX <= overlapY ?
+                        util::Vec(std::copysign(overlapX + clearance, delta.x()), 0) :
+                        util::Vec(0, std::copysign(overlapY + clearance, delta.y()));
+            }
+            return true;
+        };
+
+        const int x = static_cast<int>(MAP_REAL_X_TO_GRID_X(pose.pos.x()));
+        const int y = static_cast<int>(MAP_REAL_Y_TO_GRID_Y(pose.pos.y()));
+        for(int id : tankPossibleCollisionBlocks[x][y])
         {
-            Block block = blocks[blockId];
-            double blockAngle = block.isHorizon() ? 0.0 : 90.0;
-            if(util::checkRectRectCollision(blockAngle, block.center(), block.width(), block.height(),
-                                            nextPos.angle, nextPos.pos, Tank::TANK_WIDTH, Tank::TANK_HEIGHT))
-                return blockId;
+            const auto& wall = blocks.at(id);
+            if(hits(wall.isHorizon(), wall.center(), wall.width(), wall.height()))
+                return true;
         }
-        if(util::checkRectRectCollision(90.0, leftBorderCenter, 4.0, GAME_VIEW_HEIGHT, nextPos.angle, nextPos.pos, Tank::TANK_WIDTH, Tank::TANK_HEIGHT) ||
-                util::checkRectRectCollision(90.0, rightBorderCenter, 4.0, GAME_VIEW_HEIGHT, nextPos.angle, nextPos.pos, Tank::TANK_WIDTH, Tank::TANK_HEIGHT))
-            return VERTICAL_BORDER_ID;
-        if(util::checkRectRectCollision(0.0, topBorderCenter, 4.0, GAME_VIEW_WIDTH, nextPos.angle, nextPos.pos, Tank::TANK_WIDTH, Tank::TANK_HEIGHT) ||
-           util::checkRectRectCollision(0.0, bottomBorderCenter, 4.0, GAME_VIEW_WIDTH, nextPos.angle, nextPos.pos, Tank::TANK_WIDTH, Tank::TANK_HEIGHT))
-            return VERTICAL_BORDER_ID;
-        return 0;
+        return hits(false, leftBorderCenter, 4, GAME_VIEW_HEIGHT) ||
+               hits(false, rightBorderCenter, 4, GAME_VIEW_HEIGHT) ||
+               hits(true, topBorderCenter, 4, GAME_VIEW_WIDTH) ||
+               hits(true, bottomBorderCenter, 4, GAME_VIEW_WIDTH);
+    }
+
+    Object::PosInfo LocalController::nextTankPosition(const Object::PosInfo& current, int movingStatus) const
+    {
+        const auto desired = Tank::getNextPosition(current, movingStatus, 0, 0);
+        if(desired == current || !tankHitsWall(desired))
+            return desired;
+
+        auto pivot = current;
+        if(desired.angle != current.angle)
+        {
+            pivot.angle = desired.angle;
+            // A rotating rectangular hull may need a fraction of a pixel of clearance on two faces.
+            for(int face = 0; face < 2; ++face)
+            {
+                util::Vec separation;
+                if(!tankHitsWall(pivot, &separation))
+                    break;
+                const auto shifted = pivot.pos + separation;
+                if((shifted - current.pos).norm() > TANK_MOVING_STEP)
+                    break;
+                pivot.pos = shifted;
+            }
+            if(tankHitsWall(pivot))
+                pivot = current;
+        }
+
+        auto travel = desired.pos - current.pos;
+        if(pivot.angle != desired.angle)
+            travel = Tank::getNextPosition(current, movingStatus & ~(ROTATING_CW | ROTATING_CCW), 0, 0).pos -
+                     current.pos;
+        const double distance = travel.norm();
+        if(distance == 0)
+            return pivot;
+        const double budget = TANK_MOVING_STEP - (pivot.pos - current.pos).norm();
+        if(distance > budget)
+            travel = util::Vec(travel.x() * budget / distance, travel.y() * budget / distance);
+
+        Object::PosInfo slide(pivot.pos + travel, pivot.angle);
+        if(!tankHitsWall(slide))
+            return slide;
+        util::Vec primary(travel.x(), 0), secondary(0, travel.y());
+        if(std::abs(travel.y()) > std::abs(travel.x()))
+            primary.swap(secondary);
+        for(const auto& component : {primary, secondary})
+        {
+            if(component.x() == 0 && component.y() == 0)
+                continue;
+            slide.pos = pivot.pos + component;
+            if(!tankHitsWall(slide))
+                return slide;
+        }
+        return pivot;
     }
 
     Object::PosInfo LocalController::getBouncedPosition(const Object::PosInfo& cur, const Object::PosInfo& next, int blockId)

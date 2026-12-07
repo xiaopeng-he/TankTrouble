@@ -13,6 +13,7 @@ namespace TankTrouble
         Glib::SignalProxy<void> signal_choose_easy();
         Glib::SignalProxy<void> signal_choose_online();
         Glib::SignalProxy<void> signal_choose_practice();
+        Glib::SignalProxy<void> signal_choose_duel();
 
     private:
         class ModeButton : public Gtk::Button
@@ -32,6 +33,7 @@ namespace TankTrouble
         Gtk::Label title;
         ModeButton practiceBtn;
         ModeButton localBtn;
+        ModeButton duelBtn;
         ModeButton onlineBtn;
         Gtk::Label controls;
         Gtk::DrawingArea preview;

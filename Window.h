@@ -7,6 +7,8 @@
 #include <gtkmm.h>
 #include <array>
 #include <memory>
+#include <set>
+#include <vector>
 #include "view/EntryView.h"
 #include "view/LoginView.h"
 #include "Controller.h"
@@ -38,7 +40,7 @@ namespace TankTrouble
     private:
 
         void onUserChooseLocal();
-        void startSoloGame(SoloMode mode);
+        void startLocalGame(SoloMode mode);
         void onUserChooseOnline();
         void onUserLogin(const std::string& nickname, const std::string& address, uint16_t port);
         bool onLoginTimeout();
@@ -63,23 +65,39 @@ namespace TankTrouble
 
         bool isPlaying() const;
         void resetControls();
+        void releaseDrivingOnResume();
         bool handleGameKey(guint keyval, bool pressed);
 
-        struct MovementKey
+        struct DrivingDirection
         {
-            guint keyval;
+            guint arrow;
+            guint letter;
             ControlEvent::Operation start;
             ControlEvent::Operation stop;
-            bool pressed = false;
         };
 
-        std::array<MovementKey, 4> movementKeys {{
-            {GDK_KEY_Up, ControlEvent::Forward, ControlEvent::StopForward},
-            {GDK_KEY_Down, ControlEvent::Backward, ControlEvent::StopBackward},
-            {GDK_KEY_Left, ControlEvent::RotateCCW, ControlEvent::StopRotateCCW},
-            {GDK_KEY_Right, ControlEvent::RotateCW, ControlEvent::StopRotateCW}
-        }};
-        bool spacePressed = false;
+        struct DrivingAxis
+        {
+            DrivingDirection first;
+            DrivingDirection second;
+            std::vector<guint> held;
+            const DrivingDirection* direction(guint keyval) const;
+            const DrivingDirection* active() const;
+            bool handle(guint keyval, bool pressed, Controller* controller, ControlEvent::Seat seat);
+        };
+
+        struct DriverInput
+        {
+            std::array<DrivingAxis, 2> axes {{
+                {{GDK_KEY_Up, GDK_KEY_w, ControlEvent::Forward, ControlEvent::StopForward},
+                 {GDK_KEY_Down, GDK_KEY_s, ControlEvent::Backward, ControlEvent::StopBackward}, {}},
+                {{GDK_KEY_Left, GDK_KEY_a, ControlEvent::RotateCCW, ControlEvent::StopRotateCCW},
+                 {GDK_KEY_Right, GDK_KEY_d, ControlEvent::RotateCW, ControlEvent::StopRotateCW}, {}}
+            }};
+            std::set<guint> fireKeys;
+        };
+        std::array<DriverInput, 2> drivers;
+        std::set<guint> drivingKeysAwaitingRelease;
         bool escapePressed = false;
     };
 }
