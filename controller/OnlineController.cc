@@ -191,6 +191,8 @@ namespace TankTrouble
     void OnlineController::controlEventHandler(ev::Event *event)
     {
         auto* ce = dynamic_cast<ControlEvent*>(event);
+        if(ce->seat() != ControlEvent::Seat::One)
+            return;
         switch (ce->operation())
         {
             case ControlEvent::Forward:

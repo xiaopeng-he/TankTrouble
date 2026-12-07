@@ -4,6 +4,7 @@
 
 #ifndef TANK_TROUBLE_LOCAL_CONTROLLER_H
 #define TANK_TROUBLE_LOCAL_CONTROLLER_H
+#include <array>
 #include <atomic>
 #include <memory>
 #include <vector>
@@ -34,7 +35,7 @@ namespace TankTrouble
 {
     class AgentSmith;
 
-    enum class SoloMode { Practice, Easy, Standard };
+    enum class SoloMode { Practice, Easy, Standard, Duel };
 
     class LocalController : public Controller {
     public:
@@ -46,19 +47,21 @@ namespace TankTrouble
         bool canPause() const override {return true;}
         void setPaused(bool pause) override;
         std::optional<PracticeStage> getPracticeStage() const override;
+        std::optional<LocalDuelStatus> getLocalDuelStatus() override;
 
     private:
         void restartRound();
         void initAll();
         void run();
         void moveAll();
+        void publishSnapshot();
+        void applyPause(bool pause);
         void controlEventHandler(ev::Event* event);
         void updateStrategy(Strategy* strategy);
         void fire(Tank* tank);
 
-        int checkShellCollision(const Object::PosInfo& curPos, const Object::PosInfo& nextPos);
         int checkShellBlockCollision(const Object::PosInfo& curPos, const Object::PosInfo& nextPos);
-        int checkShellTankCollision(const Object::PosInfo& curPos, const Object::PosInfo& nextPos);
+        bool recordTankHits(const Shell& shell, const util::Vec& nextPosition);
 
         bool tankHitsWall(const Object::PosInfo& pose, util::Vec* separation = nullptr) const;
         Object::PosInfo getBouncedPosition(const Object::PosInfo& cur, const Object::PosInfo& next, int blockId);
@@ -76,6 +79,14 @@ namespace TankTrouble
         bool getSmithPosition(Object::PosInfo& pos);
         bool getMyPosition(Object::PosInfo& pos);
 
+        struct DriverInput
+        {
+            int throttle = 0;  // forward (+1), backward (-1)
+            int turn = 0;      // clockwise (+1), counterclockwise (-1)
+            void apply(Tank& tank) const;
+        };
+        std::array<DriverInput, 2> drivers{};
+        std::optional<LocalDuelStatus> publishedDuelStatus;
         const SoloMode mode;
         std::atomic<PracticeStage> practiceStage{PracticeStage::Direct};
         Maze maze;
@@ -92,6 +103,7 @@ namespace TankTrouble
         friend class ContactStrategy;
         friend class AttackStrategy;
         friend class PracticeCourseTest;
+        friend class LocalDuelTest;
         std::unique_ptr<AgentSmith> smith;
         int danger;
         std::unique_ptr<DodgeStrategy> smithDodgeStrategy;
