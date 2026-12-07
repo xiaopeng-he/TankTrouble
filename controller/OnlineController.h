@@ -4,6 +4,7 @@
 
 #ifndef TANK_TROUBLE_ONLINE_CONTROLLER_H
 #define TANK_TROUBLE_ONLINE_CONTROLLER_H
+#include <atomic>
 #include "Controller.h"
 #include "Data.h"
 #include "protocol/Codec.h"
@@ -25,6 +26,7 @@ namespace TankTrouble
         void start() override;
         void quitGame() override;
         void login(const std::string& name);
+        bool isReady() const {return handshakeSuccess.load();}
         void createNewRoom(const std::string& name, uint8_t cap);
         void joinRoom(uint8_t roomId);
         OnlineUser getUserInfo();
@@ -54,7 +56,7 @@ namespace TankTrouble
         std::unique_ptr<TcpClient> client;
         int udpSocket;
         std::unique_ptr<ev::reactor::Channel> udpChannel;
-        bool handshakeSuccess;
+        std::atomic<bool> handshakeSuccess;
         uint32_t userId;
 
         Codec codec;
