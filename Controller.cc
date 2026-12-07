@@ -16,6 +16,12 @@ namespace TankTrouble
         return snapshot;
     }
 
+    Controller::ArenaFrame Controller::getArenaFrame()
+    {
+        std::lock_guard<std::mutex> lock(mu);
+        return {snapshot, arenaGeneration, knockoutTrackingReady};
+    }
+
     void Controller::dispatchEvent(ev::Event* event) {controlLoop->dispatchEvent(event);}
 
     void Controller::drawBlocks(const Cairo::RefPtr<Cairo::Context>& cr)

@@ -6,6 +6,7 @@
 #define TANK_TROUBLE_VIEW_H
 #include <gtkmm/drawingarea.h>
 #include "Controller.h"
+#include "KnockoutEffects.h"
 
 namespace TankTrouble
 {
@@ -13,6 +14,7 @@ namespace TankTrouble
     {
     public:
         explicit GameArea(Controller*, bool localDuel = false);
+        void setPaused(bool value);
         static void drawRect(const Cairo::RefPtr<Cairo::Context>& cr,
                              Color color,
                              util::Vec tl, util::Vec tr, util::Vec bl, util::Vec br);
@@ -21,9 +23,13 @@ namespace TankTrouble
         //Override default signal handler:
         bool on_draw(const Cairo::RefPtr<Cairo::Context>& cr) override;
         bool on_timeout();
+        std::vector<KnockoutMark> updateKnockouts(const Controller::ArenaFrame& frame);
         Controller* ctl;
         const int localTankId;
         const bool localDuel;
+        bool paused = false;
+        KnockoutEffects knockoutEffects;
+        uint64_t arenaGeneration = 0;
     };
 }
 

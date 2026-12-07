@@ -54,7 +54,7 @@ namespace TankTrouble
         void initAll();
         void run();
         void moveAll();
-        void publishSnapshot();
+        void publishSnapshot(bool newRound = false);
         void applyPause(bool pause);
         void controlEventHandler(ev::Event* event);
         void updateStrategy(Strategy* strategy);

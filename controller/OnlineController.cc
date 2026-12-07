@@ -8,6 +8,7 @@
 #include "Shell.h"
 #include "event/ControlEvent.h"
 #include "net/TcpClient.h"
+#include <algorithm>
 #include <fcntl.h>
 
 static std::unordered_map<int, Color> colorMap = {
@@ -41,6 +42,7 @@ namespace TankTrouble
         udpSocket(-1),
         handshakeSuccess(false)
     {
+        knockoutTrackingReady = false;
         codec.registerHandler(MSG_LOGIN_RESP,
                               std::bind(&OnlineController::onLoginSuccess, this, _1, _2, _3));
         codec.registerHandler(MSG_ROOM_INFO,
@@ -142,10 +144,12 @@ namespace TankTrouble
         quitRoom.setField<Field<std::string>>("msg", "quit");
         Buffer buf = Codec::packMessage(MSG_QUIT_ROOM, quitRoom);
         client->send(buf);
-        std::lock_guard<std::mutex> lock(roomsInfoMu);
+        std::scoped_lock lock(roomsInfoMu, mu);
         joinedRoomId = 0;
         joinState = RoomJoinState::Idle;
         matchState = MatchState::Waiting;
+        ++arenaGeneration;
+        knockoutTrackingReady = false;
     }
 
     OnlineUser OnlineController::getUserInfo()
@@ -270,13 +274,12 @@ namespace TankTrouble
     void OnlineController::onGameOn(const TcpConnectionPtr& conn, Message message, ev::Timestamp)
     {
         {
-            std::lock_guard<std::mutex> lock(roomsInfoMu);
+            std::scoped_lock lock(roomsInfoMu, mu);
             if(joinedRoomId == 0)
                 return;
             matchState = MatchState::LoadingMap;
-        }
-        {
-            std::lock_guard<std::mutex> lock(mu);
+            ++arenaGeneration;
+            knockoutTrackingReady = false;
             localAmmo.reset();
             roundStatus.reset();
             snapshot = std::make_shared<ObjectList>();
@@ -285,10 +288,12 @@ namespace TankTrouble
         const auto localNickname = getUserInfo().nickname_;
         std::lock_guard<std::mutex> lg(playersInfoMu);
         playersInfo.clear();
+        rosterTankIds.clear();
         localTankId = 0;
         for(int i = 0; i < players.length(); i++)
         {
             auto playerId = players.get(i).get<uint8_t>("player_id");
+            rosterTankIds.push_back(playerId);
             auto playerNickname = players.get(i).get<std::string>("player_nickname");
             playersInfo[playerId] = PlayerInfo(playerNickname, colorMap[playerId]);
             if(playerNickname == localNickname)
@@ -302,23 +307,23 @@ namespace TankTrouble
     void OnlineController::onBlocksUpdate(const TcpConnectionPtr& conn, Message message, ev::Timestamp)
     {
         auto blocksData = message.getArray<StructField<uint8_t, uint64_t, uint64_t>>("blocks");
+        BlockList newBlocks;
+        for(int i = 0; i < blocksData.length(); i++)
         {
-            std::lock_guard<std::mutex> lock(blocksMu);
-            blocks.clear();
-            for(int i = 0; i < blocksData.length(); i++)
-            {
-                bool horizon = (blocksData.get(i).get<uint8_t>("is_horizon") == 1);
-                auto x_ = blocksData.get(i).get<uint64_t>("center_x");
-                auto y_ = blocksData.get(i).get<uint64_t>("center_y");
-                double x, y;
-                memcpy(&x, &x_, sizeof(double));
-                memcpy(&y, &y_, sizeof(double));
-                blocks[i + 1] = Block(horizon, util::Vec(x, y));
-            }
+            bool horizon = (blocksData.get(i).get<uint8_t>("is_horizon") == 1);
+            auto x_ = blocksData.get(i).get<uint64_t>("center_x");
+            auto y_ = blocksData.get(i).get<uint64_t>("center_y");
+            double x, y;
+            memcpy(&x, &x_, sizeof(double));
+            memcpy(&y, &y_, sizeof(double));
+            newBlocks.emplace(i + 1, Block(horizon, util::Vec(x, y)));
         }
         // Servers with a starting score broadcast send it before this map.
         {
-            std::lock_guard<std::mutex> lock(roomsInfoMu);
+            std::scoped_lock lock(roomsInfoMu, blocksMu, mu);
+            blocks.swap(newBlocks);
+            ++arenaGeneration;
+            knockoutTrackingReady = false;
             if(matchState != MatchState::LoadingMap)
                 return;
             matchState = MatchState::Ready;
@@ -340,7 +345,7 @@ namespace TankTrouble
 
     void OnlineController::onObjectsUpdate(Message message, Buffer& tail)
     {
-        std::lock_guard<std::mutex> lg(mu);
+        std::scoped_lock lock(mu, roomsInfoMu);
         if(!snapshot.unique())
             snapshot.reset(new ObjectList);
         assert(snapshot.unique());
@@ -369,6 +374,13 @@ namespace TankTrouble
             memcpy(&angle, &angle_, sizeof(double));
             (*snapshot)[tankId] = std::make_unique<Tank>(tankId, util::Vec(x, y), angle, colorMap[tankId]);
         }
+        // The first baseline must contain exactly the tanks named by GAME_ON.
+        // An old round's partial UDP snapshot may arrive after the TCP map.
+        if(!knockoutTrackingReady && matchState == MatchState::Ready && !rosterTankIds.empty() &&
+           snapshot->size() == rosterTankIds.size() &&
+           std::all_of(rosterTankIds.begin(), rosterTankIds.end(),
+                       [this](uint8_t id) { return snapshot->count(id) != 0; }))
+            knockoutTrackingReady = true;
         if(localTankId != 0)
             roundStatus = OnlineRoundStatus{tanks.length(), snapshot->count(localTankId) != 0};
         for(int i = 0; i < shells.length(); i++)
@@ -417,8 +429,10 @@ namespace TankTrouble
         if(msg != "off")
             return;
         {
-            std::lock_guard<std::mutex> lock(roomsInfoMu);
+            std::scoped_lock lock(roomsInfoMu, mu);
             matchState = MatchState::Waiting;
+            ++arenaGeneration;
+            knockoutTrackingReady = false;
         }
         interface->notifyGameOff();
     }

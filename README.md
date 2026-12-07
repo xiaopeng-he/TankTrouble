@@ -9,10 +9,12 @@
 在 Debian 13 amd64 上，下载试玩包后可用 APT 安装。安装完成后，从应用菜单启动 **TankTrouble**。
 
 ```bash
-sudo apt install ./tanktrouble_0.1.0~preview6_amd64.deb
+sudo apt install ./tanktrouble_0.1.0~preview7_amd64.deb
 ```
 
 射击练习、单人游戏和同屏双人都可以离线游玩。联网对战需要可访问的 TankTroubleServer。
+
+坦克出局时，战场会在它最后出现的位置显示一个短暂的橙色光环。观战时也能看到每辆坦克的出局位置。
 
 ### 从源代码构建
 

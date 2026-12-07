@@ -154,6 +154,60 @@ namespace TankTrouble
         cr->restore();
     }
 
+    static void drawKnockout(const Cairo::RefPtr<Cairo::Context>& cr, const KnockoutMark& mark)
+    {
+        const double fade = 1.0 - mark.progress;
+        const double spread = 1.0 - fade * fade;
+        const double radius = 6.0 + 11.0 * spread;
+        cr->save();
+        cr->translate(mark.center.x(), mark.center.y());
+        cr->set_line_cap(Cairo::LINE_CAP_ROUND);
+        cr->set_source_rgba(1.0, 0.55, 0.23, fade);
+        cr->set_line_width(1.5 + 1.5 * fade);
+        for(int i = 0; i < 4; ++i)
+        {
+            const double start = i * M_PI / 2;
+            cr->begin_new_sub_path();
+            cr->arc(0, 0, radius, start + 0.2, start + M_PI / 2 - 0.2);
+        }
+        cr->stroke();
+        cr->set_source_rgba(1.0, 0.88, 0.63, fade);
+        cr->set_line_width(1.0 + fade);
+        cr->rotate(M_PI / 12);
+        for(int i = 0; i < 6; ++i)
+        {
+            const double tip = radius + 3.0 + (i % 2 == 0 ? 3.0 : 1.0) * fade;
+            cr->move_to(radius + 1.5, 0);
+            cr->line_to(tip, 0);
+            cr->rotate(M_PI / 3);
+        }
+        cr->stroke();
+        cr->restore();
+    }
+
+    std::vector<KnockoutMark> GameArea::updateKnockouts(const Controller::ArenaFrame& frame)
+    {
+        if(arenaGeneration != frame.generation)
+        {
+            knockoutEffects.reset();
+            arenaGeneration = frame.generation;
+        }
+        if(!frame.knockoutTrackingReady)
+            return {};
+        KnockoutEffects::TankPositions tanks;
+        for(const auto& [id, object] : *frame.objects)
+            if(object->type() == OBJ_TANK)
+                tanks.emplace(id, object->getCurrentPosition().pos);
+        return knockoutEffects.update(tanks, KnockoutEffects::Clock::now(), paused);
+    }
+
+    void GameArea::setPaused(bool value)
+    {
+        paused = value;
+        updateKnockouts(ctl->getArenaFrame());
+        queue_draw();
+    }
+
     bool GameArea::on_draw(const Cairo::RefPtr<Cairo::Context>& cr)
     {
         cr->save();
@@ -168,7 +222,10 @@ namespace TankTrouble
             if(const auto layout = practiceLayout(*stage))
                 drawPracticeLane(cr, *layout);
         }
-        Controller::ObjectListPtr snapshot = ctl->getObjects();
+        const auto frame = ctl->getArenaFrame();
+        const auto& snapshot = frame.objects;
+        for(const auto& mark : updateKnockouts(frame))
+            drawKnockout(cr, mark);
         if(localTankId != 0 && !localDuel)
         {
             const auto localTank = snapshot->find(localTankId);

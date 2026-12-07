@@ -362,6 +362,7 @@ namespace TankTrouble
             return;
         paused = !paused;
         ctl->setPaused(paused);
+        gameArea.setPaused(paused);
         pauseCard.set_visible(paused);
         pauseBtn.set_label(paused ? "继续（Esc）" : "暂停（Esc）");
         if(paused)

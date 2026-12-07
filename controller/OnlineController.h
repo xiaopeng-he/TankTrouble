@@ -63,6 +63,8 @@ namespace TankTrouble
         uint32_t userId;
         std::optional<int> localAmmo;
         std::optional<OnlineRoundStatus> roundStatus;
+        // The TCP game roster and UDP object handlers run on the same network loop.
+        std::vector<uint8_t> rosterTankIds;
 
         Codec codec;
         std::string nickname;
