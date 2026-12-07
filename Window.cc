@@ -29,6 +29,7 @@ namespace TankTrouble
         gameOnNotifier.connect(sigc::mem_fun(*this, &Window::onGameBegin));
         gameOffNotifier.connect(sigc::mem_fun(*this, &Window::onGameOff));
 
+        entryView.signal_choose_practice().connect([this] { startSoloGame(true); });
         entryView.show();
     }
 
@@ -42,8 +43,13 @@ namespace TankTrouble
 
     void Window::onUserChooseLocal()
     {
+        startSoloGame(false);
+    }
+
+    void Window::startSoloGame(bool practice)
+    {
         remove();
-        ctl = std::make_unique<LocalController>();
+        ctl = std::make_unique<LocalController>(practice);
         ctl->start();
         gameView = std::make_unique<GameView>(ctl.get());
         gameView->signal_quit_game().connect(sigc::mem_fun(*this, &Window::toEntryView));

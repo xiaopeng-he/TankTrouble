@@ -22,14 +22,14 @@ namespace TankTrouble
     static util::Vec rightBorderCenter(static_cast<double>(GAME_VIEW_WIDTH) - 2 - 1, 
                                        static_cast<double>(GAME_VIEW_HEIGHT) / 2);
 
-    LocalController::LocalController():
+    LocalController::LocalController(bool practice):
         Controller(),
         globalSteps(0),
-        danger(0),
-        smith(new AgentSmith(this))
+        smith(practice ? nullptr : std::make_unique<AgentSmith>(this)),
+        danger(0)
     {
         playersInfo[PLAYER_TANK_ID] = PlayerInfo("you", RED);
-        playersInfo[AI_TANK_ID] = PlayerInfo("Agent Smith", GREY);
+        playersInfo[AI_TANK_ID] = PlayerInfo(practice ? "练习靶" : "Agent Smith", GREY);
         initAll();
     }
 
@@ -74,7 +74,8 @@ namespace TankTrouble
         std::unique_ptr<Object> smithTank(new Tank(util::Id::getTankId(), pos[1].pos, pos[1].angle, GREY));
         objects[smithTank->id()] = std::move(smithTank);
         danger = 0;
-        smith->initAStar(&blocks);
+        if(smith)
+            smith->initAStar(&blocks);
     }
 
     void LocalController::run()
@@ -93,19 +94,22 @@ namespace TankTrouble
 
         loop.runEvery(0.01, [this]{this->moveAll();});
 
-        loop.runEvery(0.1, [this]() -> void {
-            Object::PosInfo smithPos;
-            if(!getSmithPosition(smithPos)) return;
-            AgentSmith::PredictingShellList shells = smith->getIncomingShells(smithPos);
-            smith->ballisticsPredict(shells, globalSteps);
-            smith->getDodgeStrategy(smithPos, globalSteps);
-        });
+        if(smith)
+        {
+            loop.runEvery(0.1, [this]() -> void {
+                Object::PosInfo smithPos;
+                if(!getSmithPosition(smithPos)) return;
+                AgentSmith::PredictingShellList shells = smith->getIncomingShells(smithPos);
+                smith->ballisticsPredict(shells, globalSteps);
+                smith->getDodgeStrategy(smithPos, globalSteps);
+            });
 
-        loop.runEvery(0.8, [this] () -> void {
-            Object::PosInfo smithPos, myPos;
-            if(!getSmithPosition(smithPos) || !getMyPosition(myPos)) return;
-            smith->attack(smithPos, myPos, globalSteps);
-        });
+            loop.runEvery(0.8, [this] () -> void {
+                Object::PosInfo smithPos, myPos;
+                if(!getSmithPosition(smithPos) || !getMyPosition(myPos)) return;
+                smith->attack(smithPos, myPos, globalSteps);
+            });
+        }
 
         loop.loop();
         controlLoop = nullptr;
@@ -180,7 +184,7 @@ namespace TankTrouble
         std::unique_ptr<Object> shell(tank->makeShell());
         objects[shell->id()] = std::move(shell);
 
-        if(objects.find(AI_TANK_ID) == objects.end()) return;
+        if(!smith || objects.find(AI_TANK_ID) == objects.end()) return;
         Tank* smithTank = dynamic_cast<Tank*>(objects[AI_TANK_ID].get());
         AgentSmith::PredictingShellList shells = smith->getIncomingShells(smithTank->getCurrentPosition());
         smith->ballisticsPredict(shells, globalSteps);
