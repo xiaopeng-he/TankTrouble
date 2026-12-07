@@ -1,6 +1,7 @@
 #include "controller/LocalController.h"
 #include "event/ControlEvent.h"
 #include "Shell.h"
+#include "spawn_checks.h"
 
 #include <iostream>
 #include <stdexcept>
@@ -13,6 +14,38 @@ namespace TankTrouble
     class LocalDuelTest
     {
     public:
+        static void randomSpawns()
+        {
+            for(const auto mode : {SoloMode::Duel, SoloMode::Easy, SoloMode::Standard, SoloMode::Practice})
+            {
+                LocalController game(mode);
+                if(mode == SoloMode::Practice)
+                {
+                    game.playersInfo.at(PLAYER_TANK_ID).score_ = 2;
+                    game.roundRestartTicks = 1;
+                    tick(game);
+                    expect(game.getPracticeStage() == PracticeStage::Free, "expected a random practice maze");
+                }
+                for(int round = 0; round < 4; ++round)
+                {
+                    if(round > 0)
+                    {
+                        game.roundRestartTicks = 1;
+                        tick(game);
+                    }
+                    const auto frame = game.getObjects();
+                    std::vector<Object::PosInfo> poses{
+                        frame->at(PLAYER_TANK_ID)->getCurrentPosition(),
+                        frame->at(AI_TANK_ID)->getCurrentPosition()
+                    };
+                    std::vector<std::pair<double, double>> walls;
+                    for(const auto& [id, block] : game.blocks)
+                        walls.emplace_back(block.center().x(), block.center().y());
+                    spawn_checks::verify(poses, walls, HORIZON_GRID_NUMBER, VERTICAL_GRID_NUMBER, GRID_SIZE);
+                }
+            }
+        }
+
         static void controls()
         {
             LocalController game(SoloMode::Duel);
@@ -243,6 +276,7 @@ int main()
     try
     {
         using namespace TankTrouble;
+        LocalDuelTest::randomSpawns();
         LocalDuelTest::controls();
         LocalDuelTest::movingTargets();
         LocalDuelTest::selfHit();

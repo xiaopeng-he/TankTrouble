@@ -173,7 +173,7 @@ namespace TankTrouble
         initBlocks();
         const auto layout = mode == SoloMode::Practice ? practiceLayout(practiceStage) : std::nullopt;
         std::vector<Object::PosInfo> pos = layout ?
-                std::vector<Object::PosInfo>{layout->player, layout->target} : getRandomPositions(2);
+                std::vector<Object::PosInfo>{layout->player, layout->target} : maze.spawnPositions(2);
         std::unique_ptr<Object> tank(new Tank(util::Id::getTankId(), pos[0].pos, pos[0].angle, RED));
         objects[tank->id()] = std::move(tank);
         auto opponent = std::make_unique<Tank>(util::Id::getTankId(), pos[1].pos, pos[1].angle,
@@ -236,24 +236,6 @@ namespace TankTrouble
         Tank* me = dynamic_cast<Tank*>(objects[PLAYER_TANK_ID].get());
         pos = me->getCurrentPosition();
         return true;
-    }
-
-    std::vector<Object::PosInfo> LocalController::getRandomPositions(int num)
-    {
-        std::vector<Object::PosInfo> pos;
-        std::unordered_set<std::pair<int, int>, PairHash> s;
-        while(s.size() < num)
-        {
-            int x = util::getRandomNumber(0, HORIZON_GRID_NUMBER - 1);
-            int y = util::getRandomNumber(0, VERTICAL_GRID_NUMBER - 1);
-            s.insert(std::make_pair(x, y));
-        }
-        for(const auto& p: s)
-        {
-            int i = util::getRandomNumber(0, 3);
-            pos.emplace_back(util::Vec(MAP_GRID_TO_REAL(p.first, p.second)), i * 90.0);
-        }
-        return pos;
     }
 
     void LocalController::DriverInput::apply(Tank& tank) const

@@ -52,7 +52,7 @@ namespace TankTrouble
         form.pack_start(nicknameEntry, Gtk::PACK_SHRINK);
 
         addressEntry.set_max_length(15);
-        addressEntry.set_text("110.40.210.125");
+        addressEntry.set_text("127.0.0.1");
         addressEntry.get_accessible()->set_name("服务器 IPv4 地址");
         portEntry.set_width_chars(6);
         portEntry.set_max_length(5);
