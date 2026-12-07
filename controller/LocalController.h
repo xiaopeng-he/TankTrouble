@@ -41,6 +41,8 @@ namespace TankTrouble
         explicit LocalController(SoloMode mode = SoloMode::Standard);
         ~LocalController() override;
         void start() override;
+        // Predict a simulation step for a tank in this arena, on the simulation thread.
+        Object::PosInfo nextTankPosition(const Object::PosInfo& current, int movingStatus) const;
         bool canPause() const override {return true;}
         void setPaused(bool pause) override;
         std::optional<PracticeStage> getPracticeStage() const override;
@@ -58,7 +60,7 @@ namespace TankTrouble
         int checkShellBlockCollision(const Object::PosInfo& curPos, const Object::PosInfo& nextPos);
         int checkShellTankCollision(const Object::PosInfo& curPos, const Object::PosInfo& nextPos);
 
-        int checkTankBlockCollision(const Object::PosInfo& curPos, const Object::PosInfo& nextPos);
+        bool tankHitsWall(const Object::PosInfo& pose, util::Vec* separation = nullptr) const;
         Object::PosInfo getBouncedPosition(const Object::PosInfo& cur, const Object::PosInfo& next, int blockId);
 
         void initBlocks();
