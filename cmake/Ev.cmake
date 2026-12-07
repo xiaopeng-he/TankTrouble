@@ -19,7 +19,7 @@ function(add_patched_ev)
         configure_file("${work}/${input}" "${source}/${input}" COPYONLY)
     endforeach()
 
-    add_subdirectory("${source}" "${PROJECT_BINARY_DIR}/ev" EXCLUDE_FROM_ALL)
+    add_subdirectory("${source}" "${PROJECT_BINARY_DIR}/_deps/ev-build" EXCLUDE_FROM_ALL)
     target_include_directories(net INTERFACE "${source}/ev")
     target_include_directories(reactor INTERFACE "${source}/ev")
 endfunction()
