@@ -17,6 +17,9 @@ namespace TankTrouble
 .battle-panel { background-color: #162831; color: #eef7f5; padding: 16px; }
 .battle-panel .scoreboard-title { font-size: 18px; font-weight: bold; }
 .battle-panel .scoreboard-row { background-color: #223942; border-radius: 6px; padding: 4px 8px; }
+.battle-panel .local-player { background-color: #33525a; }
+.battle-panel .you-marker { background-color: #a0e8d9; color: #12343b;
+                            border-radius: 4px; padding: 1px 4px; font-size: 11px; font-weight: bold; }
 .battle-panel .player-score { color: #8debd9; font-size: 16px; font-weight: bold; }
 .battle-panel .controls-hint { color: #bed4d8; font-size: 12px; }
 .battle-panel button { background-image: none; background-color: #25424b; color: #eef7f5;

@@ -29,8 +29,17 @@ namespace TankTrouble
         std::vector<PlayerInfo> info;
         std::lock_guard<std::mutex> lg(playersInfoMu);
         for(const auto& entry: playersInfo)
+        {
             info.push_back(entry.second);
-        return std::move(info);
+            info.back().isLocalPlayer_ = entry.first == localTankId;
+        }
+        return info;
+    }
+
+    int Controller::getLocalTankId()
+    {
+        std::lock_guard<std::mutex> lg(playersInfoMu);
+        return localTankId;
     }
 
     Controller::~Controller()

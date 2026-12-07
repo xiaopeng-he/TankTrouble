@@ -28,6 +28,7 @@ namespace TankTrouble
         danger(0),
         smith(new AgentSmith(this))
     {
+        localTankId = PLAYER_TANK_ID;
         playersInfo[PLAYER_TANK_ID] = PlayerInfo("you", RED);
         playersInfo[AI_TANK_ID] = PlayerInfo("Agent Smith", GREY);
         initAll();

@@ -4,11 +4,11 @@
 
 #include "GameArea.h"
 #include <glibmm/main.h>
-#include <iostream>
+#include <cmath>
 
 namespace TankTrouble
 {
-    GameArea::GameArea(Controller* c): ctl(c)
+    GameArea::GameArea(Controller* c): ctl(c), localTankId(c->getLocalTankId())
     {
         Glib::signal_timeout().connect(
                 sigc::mem_fun(*this, &GameArea::on_timeout),
@@ -41,6 +41,26 @@ namespace TankTrouble
         cr->stroke();
     }
 
+    static void drawLocalTankMarker(const Cairo::RefPtr<Cairo::Context>& cr, const util::Vec& position)
+    {
+        cr->save();
+        cr->set_line_cap(Cairo::LINE_CAP_ROUND);
+        for(int quadrant = 0; quadrant < 4; ++quadrant)
+        {
+            const double diagonal = M_PI / 4 + quadrant * M_PI / 2;
+            cr->begin_new_sub_path();
+            cr->arc(position.x(), position.y(), 23, diagonal - 0.25, diagonal + 0.25);
+        }
+
+        cr->set_source_rgb(0.08, 0.16, 0.19);
+        cr->set_line_width(5.0);
+        cr->stroke_preserve();
+        cr->set_source_rgb(0.88, 1.0, 0.96);
+        cr->set_line_width(2.5);
+        cr->stroke();
+        cr->restore();
+    }
+
     bool GameArea::on_draw(const Cairo::RefPtr<Cairo::Context>& cr)
     {
         cr->save();
@@ -52,6 +72,12 @@ namespace TankTrouble
             block.second.draw(cr);
 
         Controller::ObjectListPtr snapshot = ctl->getObjects();
+        if(localTankId != 0)
+        {
+            const auto localTank = snapshot->find(localTankId);
+            if(localTank != snapshot->end())
+                drawLocalTankMarker(cr, localTank->second->getCurrentPosition().pos);
+        }
         for(auto &entry: *snapshot)
             entry.second->draw(cr);
         cr->restore();
