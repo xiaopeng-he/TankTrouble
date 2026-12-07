@@ -14,6 +14,7 @@ namespace TankTrouble
         EntryView();
         sigc::signal<void> signal_choose_local();
         sigc::signal<void> signal_choose_online();
+        sigc::signal<void> signal_choose_practice();
 
     private:
         void choose_local();
@@ -22,8 +23,10 @@ namespace TankTrouble
         Gtk::Image bg;
         Gtk::Button localBtn;
         Gtk::Button onlineBtn;
+        Gtk::Button practiceBtn;
         sigc::signal<void> choose_local_s;
         sigc::signal<void> choose_online_s;
+        sigc::signal<void> choose_practice_s;
     };
 }
 

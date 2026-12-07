@@ -20,7 +20,9 @@ make
 ./TankTrouble
 ```
 
-**入口可以选择玩单机还是联网**
+**入口可以选择单人对战、射击练习或联网对战。**
+
+射击练习保留随机迷宫和炮弹反弹，练习靶保持静止且不会开火。用方向键驾驶，按空格键开火。
 
 ![entry](https://github.com/JustDoIt0910/MarkDownPictures/blob/main/TankTrouble/entry.png)
 

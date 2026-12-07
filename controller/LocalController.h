@@ -35,7 +35,7 @@ namespace TankTrouble
 
     class LocalController : public Controller {
     public:
-        LocalController();
+        explicit LocalController(bool practice = false);
         ~LocalController() override;
         void start() override;
 
