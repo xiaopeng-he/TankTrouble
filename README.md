@@ -9,7 +9,7 @@
 在 Debian 13 amd64 上，下载试玩包后可用 APT 安装。安装完成后，从应用菜单启动 **TankTrouble**。
 
 ```bash
-sudo apt install ./tanktrouble_0.1.0~preview4_amd64.deb
+sudo apt install ./tanktrouble_0.1.0~preview5_amd64.deb
 ```
 
 射击练习和单人游戏可以直接游玩。多人对战需要可访问的 TankTroubleServer。
@@ -35,6 +35,8 @@ cpack --config build/CPackConfig.cmake -G DEB -B build/packages
 第一次玩可以从射击练习开始。第一关按空格击中正前方的靶子。第二关用方向键转动炮口，沿金色虚线把炮弹打向墙面，让它反弹击靶。击中自己会重试当前练习。两关完成后，可在随机迷宫里自由射击。
 
 单人游戏可选择轻松或标准难度。轻松难度的 Agent Smith 仍会追击和开火，闪避较慢，进攻决策的间隔更长。方向键和 WASD 均可驾驶，空格键开火。按住前进再短按后退，松开后退就会继续前进。左右转向同理。
+
+斜着碰到墙时可以沿墙行驶。正面顶墙时按住前进，再按左转或右转，即可在空间允许时转开。倒车也适用。多人对战使用所连接服务器的驾驶规则。
 
 ![entry](https://github.com/JustDoIt0910/MarkDownPictures/blob/main/TankTrouble/entry.png)
 
