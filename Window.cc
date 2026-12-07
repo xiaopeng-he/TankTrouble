@@ -91,8 +91,8 @@ namespace TankTrouble
 
     void Window::toEntryView()
     {
-        loginTimeout.disconnect();
         remove();
+        loginTimeout.disconnect();
         if(gameView) gameView.reset();
         if(gameLobby) gameLobby.reset();
         if(ctl) ctl.reset();
