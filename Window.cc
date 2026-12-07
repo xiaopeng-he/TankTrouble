@@ -8,22 +8,17 @@
 #include "view/GameView.h"
 #include "view/GameLobby.h"
 #include "defs.h"
-#include "event/ControlEvent.h"
 #include "controller/LocalController.h"
 #include "controller/OnlineController.h"
 
 namespace TankTrouble
 {
-    Window::Window():
-        ctl(nullptr),
-        KeyUpPressed(false), KeyDownPressed(false),
-        KeyLeftPressed(false), KeyRightPressed(false),
-        spacePressed(false)
+    Window::Window()
     {
         set_title("TankTrouble");
         set_default_size(WINDOW_WIDTH, WINDOW_HEIGHT);
         set_resizable(false);
-        add_events(Gdk::KEY_PRESS_MASK | Gdk::KEY_RELEASE_MASK);
+        add_events(Gdk::KEY_PRESS_MASK | Gdk::KEY_RELEASE_MASK | Gdk::FOCUS_CHANGE_MASK);
         entryView.signal_choose_local().connect(sigc::mem_fun(*this, &Window::onUserChooseLocal));
         entryView.signal_choose_online().connect(sigc::mem_fun(*this, &Window::onUserChooseOnline));
         loginView.signal_login_clicked().connect(sigc::mem_fun(*this, &Window::onUserLogin));
@@ -59,6 +54,7 @@ namespace TankTrouble
         ctl->start();
         gameView = std::make_unique<GameView>(ctl.get());
         gameView->signal_quit_game().connect(sigc::mem_fun(*this, &Window::toEntryView));
+        gameView->signal_pause_changed().connect(sigc::mem_fun(*this, &Window::resetControls));
         add(*gameView);
         gameView->show();
     }
@@ -80,10 +76,12 @@ namespace TankTrouble
 
     void Window::toEntryView()
     {
+        resetControls();
         remove();
         if(gameView) gameView.reset();
         if(gameLobby) gameLobby.reset();
         if(ctl) ctl.reset();
+        escapePressed = false;
         add(entryView);
         entryView.show();
     }
@@ -118,79 +116,83 @@ namespace TankTrouble
     {
         if(!gameLobby)
             return;
+        resetControls();
         remove();
         add(*gameLobby);
         gameLobby->show();
         gameLobby->getRoomInfo();
     }
 
-    bool Window::on_key_press_event(GdkEventKey* key_event)
+    bool Window::isPlaying() const
     {
-        if(!ctl)
-            return Gtk::Window::on_key_press_event(key_event);
-        if(!KeyUpPressed && key_event->keyval == GDK_KEY_Up)
-        {
-            KeyUpPressed = true;
-            auto* event = new ControlEvent(ControlEvent::Forward);
-            ctl->dispatchEvent(event);
-        }
-        else if(!KeyDownPressed && key_event->keyval == GDK_KEY_Down)
-        {
-            KeyDownPressed = true;
-            auto* event = new ControlEvent(ControlEvent::Backward);
-            ctl->dispatchEvent(event);
-        }
-        else if(!KeyLeftPressed && key_event->keyval == GDK_KEY_Left)
-        {
-            KeyLeftPressed = true;
-            auto* event = new ControlEvent(ControlEvent::RotateCCW);
-            ctl->dispatchEvent(event);
-        }
-        else if(!KeyRightPressed && key_event->keyval == GDK_KEY_Right)
-        {
-            KeyRightPressed = true;
-            auto* event = new ControlEvent(ControlEvent::RotateCW);
-            ctl->dispatchEvent(event);
-        }
-        else if(!spacePressed && key_event->keyval == GDK_KEY_space)
-        {
-            spacePressed = true;
-            auto* event = new ControlEvent(ControlEvent::Fire);
-            ctl->dispatchEvent(event);
-        }
-        return Gtk::Window::on_key_press_event(key_event);
+        return ctl && gameView && get_child() == gameView.get();
     }
 
-    bool Window::on_key_release_event(GdkEventKey* key_event)
+    void Window::resetControls()
     {
-        if(!ctl)
-            return Gtk::Window::on_key_press_event(key_event);
-        if(key_event->keyval == GDK_KEY_Up)
+        for(auto& key : movementKeys)
+            key.pressed = false;
+        spacePressed = false;
+    }
+
+    bool Window::handleGameKey(guint keyval, bool pressed)
+    {
+        if(!isPlaying())
+            return false;
+
+        if(keyval == GDK_KEY_Escape && gameView->canPause())
         {
-            KeyUpPressed = false;
-            auto* event = new ControlEvent(ControlEvent::StopForward);
-            ctl->dispatchEvent(event);
+            if(pressed && !escapePressed)
+                gameView->togglePause();
+            escapePressed = pressed;
+            return true;
         }
-        else if(key_event->keyval == GDK_KEY_Down)
+        if(gameView->isPaused())
+            return keyval == GDK_KEY_space;
+
+        for(auto& key : movementKeys)
         {
-            KeyDownPressed = false;
-            auto* event = new ControlEvent(ControlEvent::StopBackward);
-            ctl->dispatchEvent(event);
+            if(keyval != key.keyval)
+                continue;
+            if(key.pressed != pressed)
+            {
+                key.pressed = pressed;
+                ctl->dispatchEvent(new ControlEvent(pressed ? key.start : key.stop));
+            }
+            return true;
         }
-        else if(key_event->keyval == GDK_KEY_Left)
+
+        if(keyval != GDK_KEY_space)
+            return false;
+        if(pressed && !spacePressed)
+            ctl->dispatchEvent(new ControlEvent(ControlEvent::Fire));
+        spacePressed = pressed;
+        return true;
+    }
+
+    bool Window::on_key_press_event(GdkEventKey* event)
+    {
+        return handleGameKey(event->keyval, true) || Gtk::Window::on_key_press_event(event);
+    }
+
+    bool Window::on_key_release_event(GdkEventKey* event)
+    {
+        return handleGameKey(event->keyval, false) || Gtk::Window::on_key_release_event(event);
+    }
+
+    bool Window::on_focus_out_event(GdkEventFocus* event)
+    {
+        if(isPlaying())
         {
-            KeyLeftPressed = false;
-            auto* event = new ControlEvent(ControlEvent::StopRotateCCW);
-            ctl->dispatchEvent(event);
+            for(const auto& key : movementKeys)
+            {
+                if(key.pressed)
+                    ctl->dispatchEvent(new ControlEvent(key.stop));
+            }
         }
-        else if(key_event->keyval == GDK_KEY_Right)
-        {
-            KeyRightPressed = false;
-            auto* event = new ControlEvent(ControlEvent::StopRotateCW);
-            ctl->dispatchEvent(event);
-        }
-        else if(key_event->keyval == GDK_KEY_space) {spacePressed = false;}
-        return Gtk::Window::on_key_release_event(key_event);
+        resetControls();
+        escapePressed = false;
+        return Gtk::Window::on_focus_out_event(event);
     }
 
     Window::~Window() = default;

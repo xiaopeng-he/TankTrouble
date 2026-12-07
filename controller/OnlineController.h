@@ -24,6 +24,7 @@ namespace TankTrouble
         ~OnlineController() override;
         void start() override;
         void quitGame() override;
+        std::optional<int> getLocalAmmo() override;
         void login(const std::string& name);
         void createNewRoom(const std::string& name, uint8_t cap);
         void joinRoom(uint8_t roomId);
@@ -41,7 +42,7 @@ namespace TankTrouble
         void onJoinRoomRespond(const TcpConnectionPtr& conn, Message message, ev::Timestamp);
         void onGameOn(const TcpConnectionPtr& conn, Message message, ev::Timestamp);
         void onBlocksUpdate(const TcpConnectionPtr& conn, Message message, ev::Timestamp);
-        void onObjectsUpdate(Message message);
+        void onObjectsUpdate(Message message, Buffer& tail);
         void onScoresUpdate(const TcpConnectionPtr& conn, Message message, ev::Timestamp);
         void onGameOff(const TcpConnectionPtr& conn, Message message, ev::Timestamp);
 
@@ -56,6 +57,7 @@ namespace TankTrouble
         std::unique_ptr<ev::reactor::Channel> udpChannel;
         bool handshakeSuccess;
         uint32_t userId;
+        std::optional<int> localAmmo;
 
         Codec codec;
         std::string nickname;

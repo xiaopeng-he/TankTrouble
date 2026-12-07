@@ -39,6 +39,7 @@ namespace TankTrouble
         void capOption3Clicked();
         uint8_t newRoomCap;
 
+        Gtk::ScrolledWindow roomScroll;
         Gtk::Box roomList;
         std::vector<RoomInfo> roomInfos;
         std::vector<std::unique_ptr<RoomItem>> roomItems;

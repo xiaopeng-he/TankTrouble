@@ -51,8 +51,6 @@ namespace TankTrouble
                               std::bind(&OnlineController::onGameOn, this, _1, _2, _3));
         codec.registerHandler(MSG_UPDATE_BLOCKS,
                               std::bind(&OnlineController::onBlocksUpdate, this, _1, _2, _3));
-//        codec.registerHandler(MSG_UPDATE_OBJECTS,
-//                              std::bind(&OnlineController::onObjectsUpdate, this, _1, _2, _3));
         codec.registerHandler(MSG_UPDATE_SCORES,
                               std::bind(&OnlineController::onScoresUpdate, this, _1, _2, _3));
         codec.registerHandler(MSG_GAME_OFF,
@@ -241,13 +239,22 @@ namespace TankTrouble
 
     void OnlineController::onGameOn(const TcpConnectionPtr& conn, Message message, ev::Timestamp)
     {
+        {
+            std::lock_guard<std::mutex> lock(mu);
+            localAmmo.reset();
+        }
         auto players = message.getArray<StructField<uint8_t, std::string>>("players_info");
+        const auto localNickname = getUserInfo().nickname_;
         std::lock_guard<std::mutex> lg(playersInfoMu);
+        playersInfo.clear();
+        localTankId = 0;
         for(int i = 0; i < players.length(); i++)
         {
             auto playerId = players.get(i).get<uint8_t>("player_id");
             auto playerNickname = players.get(i).get<std::string>("player_nickname");
             playersInfo[playerId] = PlayerInfo(playerNickname, colorMap[playerId]);
+            if(playerNickname == localNickname)
+                localTankId = playerId;
         }
         interface->notifyGameOn();
     }
@@ -269,19 +276,34 @@ namespace TankTrouble
         }
     }
 
-    void OnlineController::onObjectsUpdate(Message message)
+    std::optional<int> OnlineController::getLocalAmmo()
+    {
+        std::lock_guard<std::mutex> lock(mu);
+        return localAmmo;
+    }
+
+    void OnlineController::onObjectsUpdate(Message message, Buffer& tail)
     {
         std::lock_guard<std::mutex> lg(mu);
         if(!snapshot.unique())
             snapshot.reset(new ObjectList);
         assert(snapshot.unique());
         snapshot->clear();
+        localAmmo.reset();
         int uselessShellId = MAX_TANK_ID + 1;
         auto tanks = message.getArray<StructField<uint8_t, uint64_t, uint64_t, uint64_t>>("tanks");
         auto shells = message.getArray<StructField<uint64_t, uint64_t>>("shells");
+        // Earlier servers send nothing after the two object arrays.
+        const bool hasAmmo = tail.readableBytes() == static_cast<std::size_t>(tanks.length());
         for(int i = 0; i < tanks.length(); i++)
         {
             int tankId = tanks.get(i).get<uint8_t>("id");
+            if(hasAmmo)
+            {
+                const int ammo = tail.readInt8();
+                if(tankId == localTankId && ammo >= 0 && ammo <= Tank::MaxAmmo)
+                    localAmmo = ammo;
+            }
             auto x_ = tanks.get(i).get<uint64_t>("center_x");
             auto y_ = tanks.get(i).get<uint64_t>("center_y");
             auto angle_ = tanks.get(i).get<uint64_t>("angle");
@@ -341,7 +363,7 @@ namespace TankTrouble
             {
                 Message message = codec.getEmptyMessage(MSG_UPDATE_OBJECTS);
                 message.fill(&data);
-                onObjectsUpdate(std::move(message));
+                onObjectsUpdate(std::move(message), data);
             }
             else if(header.messageType == MSG_UDP_HANDSHAKE)
             {
