@@ -9,7 +9,7 @@
 
 namespace TankTrouble
 {
-    GameArea::GameArea(Controller* c): ctl(c), localTankId(c->getLocalTankId())
+    GameArea::GameArea(Controller* c, bool duel): ctl(c), localTankId(c->getLocalTankId()), localDuel(duel)
     {
         Glib::signal_timeout().connect(
                 sigc::mem_fun(*this, &GameArea::on_timeout),
@@ -59,6 +59,56 @@ namespace TankTrouble
         cr->set_source_rgb(0.88, 1.0, 0.96);
         cr->set_line_width(2.5);
         cr->stroke();
+        cr->restore();
+    }
+
+    static void drawDuelMarkers(const Cairo::RefPtr<Cairo::Context>& cr, const Controller::ObjectList& objects)
+    {
+        constexpr double offset = 28;
+        constexpr double margin = 10;
+        std::optional<util::Vec> firstMarker;
+        cr->save();
+        cr->select_font_face("Sans", Cairo::FONT_SLANT_NORMAL, Cairo::FONT_WEIGHT_BOLD);
+        cr->set_font_size(12);
+        for(int id : {1, 2})
+        {
+            auto tank = objects.find(id);
+            if(tank == objects.end())
+                continue;
+            const auto center = tank->second->getCurrentPosition().pos;
+            double x = center.x();
+            double y = center.y() >= offset + margin ? center.y() - offset : center.y() + offset;
+            if(firstMarker && std::abs(x - firstMarker->x()) < 20 && std::abs(y - firstMarker->y()) < 20)
+            {
+                y = center.y() + offset;
+                if(y > GAME_VIEW_HEIGHT - margin || std::abs(y - firstMarker->y()) < 20)
+                {
+                    x += x < GAME_VIEW_WIDTH / 2 ? offset : -offset;
+                    y = center.y();
+                }
+            }
+            if(id == 1)
+            {
+                firstMarker = util::Vec(x, y);
+                cr->arc(x, y, 8.5, 0, 2 * M_PI);
+            }
+            else
+                cr->rectangle(x - 8, y - 8, 16, 16);
+            cr->set_source_rgb(0.06, 0.12, 0.15);
+            cr->fill_preserve();
+            if(id == 1)
+                cr->set_source_rgb(1.0, 0.59, 0.55);
+            else
+                cr->set_source_rgb(0.44, 0.88, 0.92);
+            cr->set_line_width(1.5);
+            cr->stroke();
+            const char* digit = id == 1 ? "1" : "2";
+            Cairo::TextExtents bounds;
+            cr->get_text_extents(digit, bounds);
+            cr->set_source_rgb(1.0, 1.0, 1.0);
+            cr->move_to(x - bounds.x_bearing - bounds.width / 2, y - bounds.y_bearing - bounds.height / 2);
+            cr->show_text(digit);
+        }
         cr->restore();
     }
 
@@ -119,7 +169,7 @@ namespace TankTrouble
                 drawPracticeLane(cr, *layout);
         }
         Controller::ObjectListPtr snapshot = ctl->getObjects();
-        if(localTankId != 0)
+        if(localTankId != 0 && !localDuel)
         {
             const auto localTank = snapshot->find(localTankId);
             if(localTank != snapshot->end())
@@ -146,6 +196,8 @@ namespace TankTrouble
                 drawPracticeTarget(cr, entry.second->getCurrentPosition().pos);
             entry.second->draw(cr);
         }
+        if(localDuel)
+            drawDuelMarkers(cr, *snapshot);
         cr->restore();
 
         return true;

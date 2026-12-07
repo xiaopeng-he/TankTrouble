@@ -12,7 +12,7 @@ namespace TankTrouble
     class GameArea : public Gtk::DrawingArea
     {
     public:
-        explicit GameArea(Controller*);
+        explicit GameArea(Controller*, bool localDuel = false);
         static void drawRect(const Cairo::RefPtr<Cairo::Context>& cr,
                              Color color,
                              util::Vec tl, util::Vec tr, util::Vec bl, util::Vec br);
@@ -23,6 +23,7 @@ namespace TankTrouble
         bool on_timeout();
         Controller* ctl;
         const int localTankId;
+        const bool localDuel;
     };
 }
 

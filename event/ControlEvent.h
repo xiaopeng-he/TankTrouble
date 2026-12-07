@@ -19,13 +19,17 @@ namespace TankTrouble
             StopForward, StopBackward, StopRotateCW, StopRotateCCW
         };
 
-        explicit ControlEvent(Operation op);
+        enum class Seat { One, Two };
+
+        explicit ControlEvent(Operation op, Seat seat = Seat::One);
         ControlEvent();
         ~ControlEvent() override = default;
         [[nodiscard]] Operation operation() const;
+        [[nodiscard]] Seat seat() const;
 
     private:
         Operation op;
+        Seat playerSeat;
     };
 }
 

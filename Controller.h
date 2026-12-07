@@ -6,6 +6,7 @@
 #define TANK_TROUBLE_CONTROLLER_H
 
 #include <memory>
+#include <array>
 #include <unordered_map>
 #include <map>
 #include <condition_variable>
@@ -27,6 +28,14 @@ namespace TankTrouble
         bool localAlive;
     };
 
+    struct LocalDuelStatus
+    {
+        enum class Result { Playing, PlayerOneWins, PlayerTwoWins, Draw };
+        std::array<std::optional<int>, 2> ammo;
+        Result result = Result::Playing;
+        std::array<uint32_t, 2> scores{};
+    };
+
     class Controller
     {
     public:
@@ -46,6 +55,7 @@ namespace TankTrouble
         int getLocalTankId();
         virtual std::optional<int> getLocalAmmo();
         virtual std::optional<OnlineRoundStatus> getOnlineRoundStatus() {return std::nullopt;}
+        virtual std::optional<LocalDuelStatus> getLocalDuelStatus() {return std::nullopt;}
         virtual std::optional<PracticeStage> getPracticeStage() const {return std::nullopt;}
         virtual void quitGame() {}
         virtual bool canPause() const {return false;}

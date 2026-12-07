@@ -7,6 +7,7 @@
 #include <gtkmm.h>
 #include "view/component/GameArea.h"
 #include "view/component/PlayerInfoItem.h"
+#include "view/component/DuelPlayerCard.h"
 
 namespace TankTrouble
 {
@@ -15,14 +16,16 @@ namespace TankTrouble
     public:
         explicit GameView(Controller* ctl);
         sigc::signal<void> signal_quit_game();
-        sigc::signal<void> signal_pause_changed();
+        sigc::signal<void> signal_resumed() {return resumed_s;}
         bool canPause() const {return ctl->canPause();}
         bool isPaused() const {return paused;}
+        bool isLocalDuel() const {return localDuel;}
         void togglePause();
 
     private:
         void onQuit();
         bool updateScoreboard();
+        void updateDuel(const LocalDuelStatus& status);
         void updatePractice(PracticeStage stage, const std::vector<PlayerInfo>& players);
         void updateAmmo();
         void updateControlsHint();
@@ -31,6 +34,7 @@ namespace TankTrouble
         bool hideScoreNotice();
 
         Controller* ctl;
+        const bool localDuel;
         Gtk::Overlay battleArea;
         GameArea gameArea;
         Gtk::Revealer scoreNotice;
@@ -46,6 +50,8 @@ namespace TankTrouble
         bool practiceTankWasAlive = false;
         Gtk::Label scoreboardTitle;
         Gtk::Box scoreboard;
+        std::array<std::unique_ptr<DuelPlayerCard>, 2> duelCards;
+        LocalDuelStatus::Result duelResult = LocalDuelStatus::Result::Playing;
         std::vector<std::unique_ptr<PlayerInfoItem>> playerInfoItems;
         std::vector<PlayerInfo> previousPlayers;
         Gtk::Box ammoPanel;
@@ -57,9 +63,9 @@ namespace TankTrouble
         Gtk::Label pauseTitle;
         Gtk::Button resumeBtn;
         bool paused = false;
-        sigc::signal<void> pauseChanged;
         Gtk::Button quitBtn;
         sigc::signal<void> quit_s;
+        sigc::signal<void> resumed_s;
     };
 }
 

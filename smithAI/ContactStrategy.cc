@@ -37,8 +37,8 @@ namespace TankTrouble
         }
         if(isForwarding && tankPos.pos == prevPos.pos)
         {
-            Object::PosInfo tryPos = Tank::getNextPosition(tankPos, ROTATING_CW, 0, 0);
-            if(ctl->checkTankBlockCollision(tryPos, tryPos) == 0)
+            const auto tryPos = ctl->nextTankPosition(tankPos, ROTATING_CW);
+            if(tryPos.angle != tankPos.angle)
                 tank->rotateCW(true);
             else tank->rotateCCW(true);
             tank->forward(false);

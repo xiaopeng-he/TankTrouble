@@ -73,7 +73,7 @@ namespace TankTrouble
 
     bool AgentSmith::safeToMove(uint64_t globalSteps, const Object::PosInfo& cur, int movingStatus)
     {
-        Object::PosInfo next = Tank::getNextPosition(cur, movingStatus, 0, 0);
+        const auto next = ctl->nextTankPosition(cur, movingStatus);
         return checkWillDie(globalSteps + 1, next) != DIE;
     }
 
@@ -94,11 +94,13 @@ namespace TankTrouble
         return Object::PosInfo::invalid();
     }
 
-    bool AgentSmith::checkFeasible(uint64_t step, const Object::PosInfo& tryPos)
+    bool AgentSmith::tryStep(uint64_t step, Object::PosInfo& position, int movingStatus)
     {
-        if(ctl->checkTankBlockCollision(tryPos, tryPos) != 0)
+        const auto next = ctl->nextTankPosition(position, movingStatus);
+        if(next == position || checkWillDie(step, next) != SAFE)
             return false;
-        return checkWillDie(step, tryPos) == SAFE;
+        position = next;
+        return true;
     }
 
     AgentSmith::CheckResult AgentSmith::checkWillDie(uint64_t step, const Object::PosInfo& pos)
@@ -131,8 +133,7 @@ namespace TankTrouble
         std::vector<DodgeStrategy> strategies;
         for(int r = 0; r < (180 - 1) / Tank::ROTATING_STEP; r++, step++)
         {
-            tryPos.angle = static_cast<int>(360 + tryPos.angle - Tank::ROTATING_STEP) % 360;
-            if(!checkFeasible(step, tryPos)) break;
+            if(!tryStep(step, tryPos, ROTATING_CW)) break;
             if(!util::checkRectRectCollision(segment.angle, segment.center, 2 * Shell::RADIUS, segment.length,
                                              tryPos.angle, tryPos.pos, Tank::TANK_WIDTH, Tank::TANK_HEIGHT))
             {
@@ -150,8 +151,7 @@ namespace TankTrouble
         tryPos = smithPos; step = globalSteps + 1;
         for(int r = 0; r < (180 - 1) / Tank::ROTATING_STEP; r++, step++)
         {
-            tryPos.angle = static_cast<int>(tryPos.angle + Tank::ROTATING_STEP) % 360;
-            if(!checkFeasible(step, tryPos)) break;
+            if(!tryStep(step, tryPos, ROTATING_CCW)) break;
             if(!util::checkRectRectCollision(segment.angle, segment.center, 2 * Shell::RADIUS, segment.length,
                                              tryPos.angle, tryPos.pos, Tank::TANK_WIDTH, Tank::TANK_HEIGHT))
             {
@@ -180,8 +180,7 @@ namespace TankTrouble
         BallisticSegment segment = threats[0];
         for(int s = 0; s < 50; s++, step++)
         {
-            tryPos = Tank::getNextPosition(tryPos, direction, 0, 0);
-            if(!checkFeasible(step, tryPos)) break;
+            if(!tryStep(step, tryPos, direction)) break;
             if(!util::checkRectRectCollision(segment.angle, segment.center, 2 * Shell::RADIUS, segment.length,
                                              tryPos.angle, tryPos.pos, Tank::TANK_WIDTH, Tank::TANK_HEIGHT))
             {
@@ -213,8 +212,7 @@ namespace TankTrouble
         for(int i = 0; i < 90 / Tank::ROTATING_STEP; i++)
         {
            step++; cnt++;
-           tryPos = Tank::getNextPosition(tryPos, direction | rotation, 0, 0);
-           if(!checkFeasible(step, tryPos))
+           if(!tryStep(step, tryPos, direction | rotation))
            {
                 if(step - globalSteps > maxTryingStep)
                 {
@@ -332,8 +330,7 @@ namespace TankTrouble
         for(int i = 0; i < 90 / Tank::ROTATING_STEP; i++)
         {
             step++; cnt++;
-            tryPos.angle = static_cast<int>(tryPos.angle + Tank::ROTATING_STEP) % 360;
-            if(!checkFeasible(step, tryPos)) break;
+            if(!tryStep(step, tryPos, ROTATING_CCW)) break;
             if(cnt % angleGran) continue;
             util::Vec vn = util::getUnitVector(tryPos.angle);
             if(v1.cross(vn) * v1.cross(vt) > 0)
@@ -374,8 +371,7 @@ namespace TankTrouble
         for(int i = 0; i < 90 / Tank::ROTATING_STEP; i++)
         {
             step++; cnt++;
-            tryPos.angle = static_cast<int>(360 + tryPos.angle - Tank::ROTATING_STEP) % 360;
-            if(!checkFeasible(step, tryPos)) break;
+            if(!tryStep(step, tryPos, ROTATING_CW)) break;
             if(cnt % angleGran) continue;
             util::Vec vn = util::getUnitVector(tryPos.angle);
             if(v1.cross(vn) * v1.cross(vt) > 0)
