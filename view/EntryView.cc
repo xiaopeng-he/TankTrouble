@@ -59,7 +59,7 @@ namespace TankTrouble
         Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, 20),
         menu(Gtk::ORIENTATION_VERTICAL, 9),
         title("TankTrouble"),
-        practiceBtn("射击练习", "静止靶，练习瞄准和反弹"),
+        practiceBtn("射击练习", "从直线命中到借墙反弹"),
         localBtn("单人游戏", "选择轻松或标准难度"),
         onlineBtn("多人对战", "加入或创建 2–4 人房间"),
         controls("方向键驾驶     空格键开火"),

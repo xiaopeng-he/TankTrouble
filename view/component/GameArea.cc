@@ -3,6 +3,7 @@
 //
 
 #include "GameArea.h"
+#include "controller/PracticeLayout.h"
 #include <glibmm/main.h>
 #include <cmath>
 
@@ -61,6 +62,48 @@ namespace TankTrouble
         cr->restore();
     }
 
+    static void drawPracticeLane(const Cairo::RefPtr<Cairo::Context>& cr, const PracticeLayout& layout)
+    {
+        cr->save();
+        cr->set_source_rgba(1.0, 0.78, 0.43, 0.65);
+        cr->set_line_width(2);
+        cr->set_dash(std::vector<double>{5, 6}, 0);
+        cr->move_to(layout.player.pos.x(), layout.player.pos.y());
+        if(layout.bouncePoint)
+            cr->line_to(layout.bouncePoint->x(), layout.bouncePoint->y());
+        cr->line_to(layout.target.pos.x(), layout.target.pos.y());
+        cr->stroke();
+        if(layout.bouncePoint)
+        {
+            const auto& p = *layout.bouncePoint;
+            cr->move_to(p.x(), p.y() - 5);
+            cr->line_to(p.x() + 5, p.y());
+            cr->line_to(p.x(), p.y() + 5);
+            cr->line_to(p.x() - 5, p.y());
+            cr->close_path();
+            cr->set_source_rgb(1.0, 0.80, 0.46);
+            cr->fill();
+        }
+        cr->restore();
+    }
+
+    static void drawPracticeTarget(const Cairo::RefPtr<Cairo::Context>& cr, const util::Vec& pos)
+    {
+        cr->save();
+        cr->translate(pos.x(), pos.y());
+        cr->set_source_rgb(1.0, 0.80, 0.46);
+        cr->set_line_width(1.5);
+        cr->arc(0, 0, 21, 0, 2 * M_PI);
+        for(int i = 0; i < 4; ++i)
+        {
+            cr->move_to(18, 0);
+            cr->line_to(25, 0);
+            cr->rotate(M_PI / 2);
+        }
+        cr->stroke();
+        cr->restore();
+    }
+
     bool GameArea::on_draw(const Cairo::RefPtr<Cairo::Context>& cr)
     {
         cr->save();
@@ -69,15 +112,40 @@ namespace TankTrouble
         drawFloor(cr);
         ctl->drawBlocks(cr);
 
+        const auto stage = ctl->getPracticeStage();
+        if(stage)
+        {
+            if(const auto layout = practiceLayout(*stage))
+                drawPracticeLane(cr, *layout);
+        }
         Controller::ObjectListPtr snapshot = ctl->getObjects();
         if(localTankId != 0)
         {
             const auto localTank = snapshot->find(localTankId);
             if(localTank != snapshot->end())
+            {
                 drawLocalTankMarker(cr, localTank->second->getCurrentPosition().pos);
+                if(stage == PracticeStage::Ricochet)
+                {
+                    const auto pose = localTank->second->getCurrentPosition();
+                    cr->save();
+                    cr->translate(pose.pos.x(), pose.pos.y());
+                    cr->rotate(-pose.angle * M_PI / 180.0);
+                    cr->set_source_rgb(0.74, 0.97, 0.91);
+                    cr->set_line_width(2);
+                    cr->move_to(19, 0);
+                    cr->line_to(38, 0);
+                    cr->stroke();
+                    cr->restore();
+                }
+            }
         }
         for(auto &entry: *snapshot)
+        {
+            if(stage && entry.first != localTankId && entry.second->type() == OBJ_TANK)
+                drawPracticeTarget(cr, entry.second->getCurrentPosition().pos);
             entry.second->draw(cr);
+        }
         cr->restore();
 
         return true;
