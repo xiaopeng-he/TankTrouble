@@ -3,7 +3,6 @@
 //
 
 #include "Tank.h"
-#include "view/component/GameArea.h"
 #include "Shell.h"
 #include "util/Math.h"
 #include "util/Id.h"
@@ -12,17 +11,8 @@ namespace TankTrouble
 {
     Tank::Tank(int id, const util::Vec& p, double angle, const Color& c):
         Object(p, angle, c, id),
-        remainBullets(5)
-    {
-        recalculate();
-    }
-
-    void Tank::recalculate()
-    {
-        auto corners = util::getCornerVec(posInfo.pos, posInfo.angle,
-                                          Tank::TANK_WIDTH, Tank::TANK_HEIGHT);
-        topLeft = corners[0]; topRight = corners[1]; bottomLeft = corners[2]; bottomRight = corners[3];
-    }
+        remainBullets(MaxAmmo)
+    {}
 
     void Tank::stop()
     {
@@ -81,19 +71,39 @@ namespace TankTrouble
     void Tank::draw(const Cairo::RefPtr<Cairo::Context>& cr)
     {
         cr->save();
-        GameArea::drawRect(cr, color, topLeft, topRight, bottomLeft, bottomRight);
-        cr->close_path();
+        cr->translate(posInfo.pos.x(), posInfo.pos.y());
+        cr->rotate(-util::deg2Rad(posInfo.angle));
+
+        // Treads and hull share the simulation's collision dimensions.
+        constexpr double halfLength = TANK_HEIGHT / 2.0;
+        constexpr double halfWidth = TANK_WIDTH / 2.0;
+        cr->set_source_rgb(0.35, 0.42, 0.46);
+        cr->rectangle(-halfLength, -halfWidth, TANK_HEIGHT, 5);
+        cr->rectangle(-halfLength, halfWidth - 5, TANK_HEIGHT, 5);
         cr->fill();
 
-        cr->set_source_rgb(color[0] - 0.3, color[1] - 0.3, color[2] - 0.3);
-        cr->arc(posInfo.pos.x(), posInfo.pos.y(), 9, 0.0, 2 * M_PI);
+        cr->set_source_rgb(0.14, 0.20, 0.24);
+        for(int x = -12; x <= 12; x += 4)
+        {
+            cr->rectangle(x, -halfWidth, 1, 5);
+            cr->rectangle(x, halfWidth - 5, 1, 5);
+        }
         cr->fill();
 
-        cr->set_line_width(9.0);
-        cr->move_to(posInfo.pos.x(), posInfo.pos.y());
-        util::Vec to = util::polar2Cart(posInfo.angle, 17, posInfo.pos);
-        cr->line_to(to.x(), to.y());
-        cr->stroke();
+        cr->set_source_rgb(color[0], color[1], color[2]);
+        cr->rectangle(-halfLength + 2, -halfWidth + 3, TANK_HEIGHT - 4, TANK_WIDTH - 6);
+        cr->fill();
+
+        cr->set_source_rgb(0.10, 0.16, 0.20);
+        cr->arc(0, 0, 6, 0, 2 * M_PI);
+        cr->fill();
+        cr->rectangle(0, -2.5, 17, 5);
+        cr->fill();
+        cr->set_source_rgb(color[0], color[1], color[2]);
+        cr->rectangle(10, -1, 6, 2);
+        cr->fill();
+        cr->arc(0, 0, 3, 0, 2 * M_PI);
+        cr->fill();
         cr->restore();
     }
 
@@ -125,7 +135,6 @@ namespace TankTrouble
     void Tank::moveToNextPosition()
     {
         posInfo = nextPos;
-        recalculate();
     }
 
     ObjType Tank::type() {return OBJ_TANK;}

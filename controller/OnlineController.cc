@@ -51,8 +51,6 @@ namespace TankTrouble
                               std::bind(&OnlineController::onGameOn, this, _1, _2, _3));
         codec.registerHandler(MSG_UPDATE_BLOCKS,
                               std::bind(&OnlineController::onBlocksUpdate, this, _1, _2, _3));
-//        codec.registerHandler(MSG_UPDATE_OBJECTS,
-//                              std::bind(&OnlineController::onObjectsUpdate, this, _1, _2, _3));
         codec.registerHandler(MSG_UPDATE_SCORES,
                               std::bind(&OnlineController::onScoresUpdate, this, _1, _2, _3));
         codec.registerHandler(MSG_GAME_OFF,
@@ -61,17 +59,24 @@ namespace TankTrouble
 
     OnlineController::~OnlineController()
     {
-        if(udpChannel)
-        {
-            ev::CountDownLatch latch(1);
-            controlLoop->runInLoop([this, &latch] () {
+        if(!controlThread.joinable())
+            return;
+
+        controlLoop->queueInLoop([this] {
+            handshakeSuccess = true;
+            if(udpChannel)
+            {
                 udpChannel->disableAll();
                 udpChannel->remove();
-                latch.countDown();
-            });
-            latch.wait();
-        }
-        ::close(udpSocket);
+                udpChannel.reset();
+            }
+            if(udpSocket >= 0)
+                ::close(udpSocket);
+            client.reset();
+            // TcpClient queues its final connection close on this loop.
+            controlLoop->queueInLoop([this] { controlLoop->quit(); });
+        });
+        controlThread.join();
     }
 
     void OnlineController::start()
@@ -119,6 +124,12 @@ namespace TankTrouble
 
     void OnlineController::joinRoom(uint8_t roomId)
     {
+        {
+            std::lock_guard<std::mutex> lock(roomsInfoMu);
+            if(joinedRoomId != 0 || joinState == RoomJoinState::Joining)
+                return;
+            joinState = RoomJoinState::Joining;
+        }
         Message joinRoom = codec.getEmptyMessage(MSG_JOIN_ROOM);
         joinRoom.setField<Field<uint8_t>>("join_room_id", roomId);
         Buffer buf = Codec::packMessage(MSG_JOIN_ROOM, joinRoom);
@@ -131,7 +142,9 @@ namespace TankTrouble
         quitRoom.setField<Field<std::string>>("msg", "quit");
         Buffer buf = Codec::packMessage(MSG_QUIT_ROOM, quitRoom);
         client->send(buf);
+        std::lock_guard<std::mutex> lock(roomsInfoMu);
         joinedRoomId = 0;
+        joinState = RoomJoinState::Idle;
     }
 
     OnlineUser OnlineController::getUserInfo()
@@ -140,15 +153,22 @@ namespace TankTrouble
         return userInfo;
     }
 
-    std::vector<RoomInfo> OnlineController::getRoomInfos(uint8_t* currentRoomId)
+    LobbyInfo OnlineController::getLobbyInfo()
     {
-        std::lock_guard<std::mutex> lg(roomsInfoMu);
-        *currentRoomId = joinedRoomId;
-        return roomsInfo;
+        std::lock_guard<std::mutex> lock(roomsInfoMu);
+        return {roomsInfo, joinedRoomId, joinState};
+    }
+
+    bool OnlineController::hasJoinedRoom()
+    {
+        std::lock_guard<std::mutex> lock(roomsInfoMu);
+        return joinedRoomId != 0;
     }
 
     void OnlineController::sendLoginMessage(const TcpConnectionPtr& conn)
     {
+        if(!conn->connected())
+            return;
         udpSocket = socket(AF_INET, SOCK_DGRAM, 0);
         if(udpSocket < 0)
             abort();
@@ -209,7 +229,6 @@ namespace TankTrouble
         std::lock_guard<std::mutex> lg(userInfoMu);
         userInfo.nickname_ = name;
         userInfo.score_ = score;
-        interface->notifyLoginSuccess();
     }
 
     void OnlineController::onRoomsUpdate(const TcpConnectionPtr& conn, Message message, ev::Timestamp)
@@ -237,17 +256,28 @@ namespace TankTrouble
         std::lock_guard<std::mutex> lg(roomsInfoMu);
         if(code == Codec::JOIN_ROOM_SUCCESS)
             joinedRoomId = roomId;
+        joinState = code == Codec::JOIN_ROOM_SUCCESS ? RoomJoinState::Idle : RoomJoinState::Rejected;
+        interface->notifyRoomUpdate();
     }
 
     void OnlineController::onGameOn(const TcpConnectionPtr& conn, Message message, ev::Timestamp)
     {
+        {
+            std::lock_guard<std::mutex> lock(mu);
+            localAmmo.reset();
+        }
         auto players = message.getArray<StructField<uint8_t, std::string>>("players_info");
+        const auto localNickname = getUserInfo().nickname_;
         std::lock_guard<std::mutex> lg(playersInfoMu);
+        playersInfo.clear();
+        localTankId = 0;
         for(int i = 0; i < players.length(); i++)
         {
             auto playerId = players.get(i).get<uint8_t>("player_id");
             auto playerNickname = players.get(i).get<std::string>("player_nickname");
             playersInfo[playerId] = PlayerInfo(playerNickname, colorMap[playerId]);
+            if(playerNickname == localNickname)
+                localTankId = playerId;
         }
         interface->notifyGameOn();
     }
@@ -269,19 +299,34 @@ namespace TankTrouble
         }
     }
 
-    void OnlineController::onObjectsUpdate(Message message)
+    std::optional<int> OnlineController::getLocalAmmo()
+    {
+        std::lock_guard<std::mutex> lock(mu);
+        return localAmmo;
+    }
+
+    void OnlineController::onObjectsUpdate(Message message, Buffer& tail)
     {
         std::lock_guard<std::mutex> lg(mu);
         if(!snapshot.unique())
             snapshot.reset(new ObjectList);
         assert(snapshot.unique());
         snapshot->clear();
+        localAmmo.reset();
         int uselessShellId = MAX_TANK_ID + 1;
         auto tanks = message.getArray<StructField<uint8_t, uint64_t, uint64_t, uint64_t>>("tanks");
         auto shells = message.getArray<StructField<uint64_t, uint64_t>>("shells");
+        // Earlier servers send nothing after the two object arrays.
+        const bool hasAmmo = tail.readableBytes() == static_cast<std::size_t>(tanks.length());
         for(int i = 0; i < tanks.length(); i++)
         {
             int tankId = tanks.get(i).get<uint8_t>("id");
+            if(hasAmmo)
+            {
+                const int ammo = tail.readInt8();
+                if(tankId == localTankId && ammo >= 0 && ammo <= Tank::MaxAmmo)
+                    localAmmo = ammo;
+            }
             auto x_ = tanks.get(i).get<uint64_t>("center_x");
             auto y_ = tanks.get(i).get<uint64_t>("center_y");
             auto angle_ = tanks.get(i).get<uint64_t>("angle");
@@ -329,10 +374,10 @@ namespace TankTrouble
         struct sockaddr servAddr{};
         auto len = static_cast<socklen_t>(sizeof(servAddr));
         ssize_t n = ::recvfrom(udpSocket, buf, sizeof(buf), 0, &servAddr, &len);
+        if(n < static_cast<ssize_t>(HeaderLen))
+            return;
         Buffer data;
         data.append(buf, n);
-        if(data.readableBytes() < HeaderLen)
-            return;
         FixHeader header = getHeader(&data);
         if(data.readableBytes() >= HeaderLen + header.messageLen)
         {
@@ -341,15 +386,15 @@ namespace TankTrouble
             {
                 Message message = codec.getEmptyMessage(MSG_UPDATE_OBJECTS);
                 message.fill(&data);
-                onObjectsUpdate(std::move(message));
+                onObjectsUpdate(std::move(message), data);
             }
             else if(header.messageType == MSG_UDP_HANDSHAKE)
             {
                 Message message = codec.getEmptyMessage(MSG_UDP_HANDSHAKE);
                 message.fill(&data);
                 std::string ack = message.getField<Field<std::string>>("msg").get();
-                if(ack == "handshake")
-                    handshakeSuccess = true;
+                if(ack == "handshake" && !handshakeSuccess.exchange(true))
+                    interface->notifyLoginSuccess();
             }
         }
         else return;

@@ -4,58 +4,81 @@
 
 #include "GameArea.h"
 #include <glibmm/main.h>
-#include <iostream>
+#include <cmath>
 
 namespace TankTrouble
 {
-    GameArea::GameArea(Controller* c): ctl(c)
+    GameArea::GameArea(Controller* c): ctl(c), localTankId(c->getLocalTankId())
     {
         Glib::signal_timeout().connect(
                 sigc::mem_fun(*this, &GameArea::on_timeout),
                 10);
     }
 
-    static void drawOutline(const Cairo::RefPtr<Cairo::Context>& cr)
+    static void drawFloor(const Cairo::RefPtr<Cairo::Context>& cr)
     {
-        GameArea::drawRect(cr, BLACK, util::Vec(0, 0), util::Vec(4, 0),
-                           util::Vec(0, GAME_VIEW_HEIGHT), util::Vec(4, GAME_VIEW_HEIGHT));
+        cr->set_source_rgb(0.055, 0.105, 0.14);
+        cr->rectangle(0, 0, GAME_VIEW_WIDTH, GAME_VIEW_HEIGHT);
+        cr->fill();
 
-        GameArea::drawRect(cr, BLACK, util::Vec(GAME_VIEW_WIDTH - 4, 0), util::Vec(GAME_VIEW_WIDTH, 0),
-                           util::Vec(GAME_VIEW_WIDTH - 4, GAME_VIEW_HEIGHT), util::Vec(GAME_VIEW_WIDTH, GAME_VIEW_HEIGHT));
-
-        GameArea::drawRect(cr, BLACK, util::Vec(0, 0), util::Vec(GAME_VIEW_WIDTH, 0),
-                           util::Vec(0, 4), util::Vec(GAME_VIEW_WIDTH - 1, 4));
-
-        GameArea::drawRect(cr, BLACK, util::Vec(0, GAME_VIEW_HEIGHT - 4), util::Vec(GAME_VIEW_WIDTH, GAME_VIEW_HEIGHT - 4),
-                           util::Vec(0, GAME_VIEW_HEIGHT), util::Vec(GAME_VIEW_WIDTH, GAME_VIEW_HEIGHT));
-    }
-
-    //test
-    void drawAStarGrid(const Cairo::RefPtr<Cairo::Context>& cr)
-    {
-        for(int i = 0; i < VERTICAL_A_STAR_GRID_NUMBER - 1; i++)
+        cr->set_source_rgb(0.09, 0.16, 0.19);
+        cr->set_line_width(1.0);
+        for(int x = GRID_SIZE; x < GAME_VIEW_WIDTH; x += GRID_SIZE)
         {
-            cr->move_to(0, (i + 1) * A_STAR_GRID_SIZE);
-            cr->line_to(GAME_VIEW_WIDTH - 1, (i + 1) * A_STAR_GRID_SIZE);
+            cr->move_to(x + 0.5, 0);
+            cr->line_to(x + 0.5, GAME_VIEW_HEIGHT);
         }
-        for(int i = 0; i < HORIZON_A_STAR_GRID_NUMBER - 1; i++)
+        for(int y = GRID_SIZE; y < GAME_VIEW_HEIGHT; y += GRID_SIZE)
         {
-            cr->move_to((i + 1) * A_STAR_GRID_SIZE, 0);
-            cr->line_to((i + 1) * A_STAR_GRID_SIZE, GAME_VIEW_HEIGHT - 1);
+            cr->move_to(0, y + 0.5);
+            cr->line_to(GAME_VIEW_WIDTH, y + 0.5);
         }
         cr->stroke();
+
+        cr->set_source_rgb(0.35, 0.52, 0.55);
+        cr->set_line_width(4.0);
+        cr->rectangle(2, 2, GAME_VIEW_WIDTH - 4, GAME_VIEW_HEIGHT - 4);
+        cr->stroke();
+    }
+
+    static void drawLocalTankMarker(const Cairo::RefPtr<Cairo::Context>& cr, const util::Vec& position)
+    {
+        cr->save();
+        cr->set_line_cap(Cairo::LINE_CAP_ROUND);
+        for(int quadrant = 0; quadrant < 4; ++quadrant)
+        {
+            const double diagonal = M_PI / 4 + quadrant * M_PI / 2;
+            cr->begin_new_sub_path();
+            cr->arc(position.x(), position.y(), 23, diagonal - 0.25, diagonal + 0.25);
+        }
+
+        cr->set_source_rgb(0.08, 0.16, 0.19);
+        cr->set_line_width(5.0);
+        cr->stroke_preserve();
+        cr->set_source_rgb(0.88, 1.0, 0.96);
+        cr->set_line_width(2.5);
+        cr->stroke();
+        cr->restore();
     }
 
     bool GameArea::on_draw(const Cairo::RefPtr<Cairo::Context>& cr)
     {
-        drawOutline(cr);
-        Controller::BlockList* blocks = ctl->getBlocks();
-        for(auto& block: *blocks)
-            block.second.draw(cr);
+        cr->save();
+        cr->rectangle(0, 0, GAME_VIEW_WIDTH, GAME_VIEW_HEIGHT);
+        cr->clip();
+        drawFloor(cr);
+        ctl->drawBlocks(cr);
 
         Controller::ObjectListPtr snapshot = ctl->getObjects();
+        if(localTankId != 0)
+        {
+            const auto localTank = snapshot->find(localTankId);
+            if(localTank != snapshot->end())
+                drawLocalTankMarker(cr, localTank->second->getCurrentPosition().pos);
+        }
         for(auto &entry: *snapshot)
             entry.second->draw(cr);
+        cr->restore();
 
         return true;
     }

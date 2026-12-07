@@ -33,14 +33,18 @@ namespace TankTrouble
 {
     class AgentSmith;
 
+    enum class SoloMode { Practice, Easy, Standard };
+
     class LocalController : public Controller {
     public:
-        LocalController();
+        explicit LocalController(SoloMode mode = SoloMode::Standard);
         ~LocalController() override;
         void start() override;
+        bool canPause() const override {return true;}
+        void setPaused(bool pause) override;
 
     private:
-        void restart(double delay);
+        void restartRound();
         void initAll();
         void run();
         void moveAll();
@@ -68,12 +72,15 @@ namespace TankTrouble
         bool getSmithPosition(Object::PosInfo& pos);
         bool getMyPosition(Object::PosInfo& pos);
 
+        const SoloMode mode;
         Maze maze;
         std::vector<int> deletedObjs;
         ObjectList objects;
         std::vector<int> shellPossibleCollisionBlocks[HORIZON_GRID_NUMBER][VERTICAL_GRID_NUMBER][8];
         std::vector<int> tankPossibleCollisionBlocks[HORIZON_GRID_NUMBER][VERTICAL_GRID_NUMBER];
         uint64_t globalSteps;
+        bool paused = false;
+        int roundRestartTicks = 0;
 
         friend class AgentSmith;
         friend class DodgeStrategy;

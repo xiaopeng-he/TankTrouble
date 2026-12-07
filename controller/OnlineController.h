@@ -4,6 +4,7 @@
 
 #ifndef TANK_TROUBLE_ONLINE_CONTROLLER_H
 #define TANK_TROUBLE_ONLINE_CONTROLLER_H
+#include <atomic>
 #include "Controller.h"
 #include "Data.h"
 #include "protocol/Codec.h"
@@ -24,11 +25,14 @@ namespace TankTrouble
         ~OnlineController() override;
         void start() override;
         void quitGame() override;
+        std::optional<int> getLocalAmmo() override;
         void login(const std::string& name);
+        bool isReady() const {return handshakeSuccess.load();}
         void createNewRoom(const std::string& name, uint8_t cap);
         void joinRoom(uint8_t roomId);
         OnlineUser getUserInfo();
-        std::vector<RoomInfo> getRoomInfos(uint8_t* currentRoomId);
+        LobbyInfo getLobbyInfo();
+        bool hasJoinedRoom();
 
     private:
         void run();
@@ -41,7 +45,7 @@ namespace TankTrouble
         void onJoinRoomRespond(const TcpConnectionPtr& conn, Message message, ev::Timestamp);
         void onGameOn(const TcpConnectionPtr& conn, Message message, ev::Timestamp);
         void onBlocksUpdate(const TcpConnectionPtr& conn, Message message, ev::Timestamp);
-        void onObjectsUpdate(Message message);
+        void onObjectsUpdate(Message message, Buffer& tail);
         void onScoresUpdate(const TcpConnectionPtr& conn, Message message, ev::Timestamp);
         void onGameOff(const TcpConnectionPtr& conn, Message message, ev::Timestamp);
 
@@ -54,8 +58,9 @@ namespace TankTrouble
         std::unique_ptr<TcpClient> client;
         int udpSocket;
         std::unique_ptr<ev::reactor::Channel> udpChannel;
-        bool handshakeSuccess;
+        std::atomic<bool> handshakeSuccess;
         uint32_t userId;
+        std::optional<int> localAmmo;
 
         Codec codec;
         std::string nickname;
@@ -67,6 +72,7 @@ namespace TankTrouble
         std::vector<RoomInfo> roomsInfo;
 
         uint8_t joinedRoomId;
+        RoomJoinState joinState = RoomJoinState::Idle;
     };
 }
 

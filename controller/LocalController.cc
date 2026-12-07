@@ -15,6 +15,9 @@
 
 namespace TankTrouble
 {
+    constexpr double SimulationStepSeconds = 0.01;
+    constexpr int RoundRestartTicks = static_cast<int>(1.0 / SimulationStepSeconds);
+
     static util::Vec topBorderCenter(static_cast<double>(GAME_VIEW_WIDTH) / 2, 2.0);
     static util::Vec leftBorderCenter(2.0, static_cast<double>(GAME_VIEW_HEIGHT) / 2);
     static util::Vec bottomBorderCenter(static_cast<double>(GAME_VIEW_WIDTH) / 2, 
@@ -22,19 +25,34 @@ namespace TankTrouble
     static util::Vec rightBorderCenter(static_cast<double>(GAME_VIEW_WIDTH) - 2 - 1, 
                                        static_cast<double>(GAME_VIEW_HEIGHT) / 2);
 
-    LocalController::LocalController():
+    LocalController::LocalController(SoloMode mode):
         Controller(),
+        mode(mode),
         globalSteps(0),
-        danger(0),
-        smith(new AgentSmith(this))
+        smith(mode == SoloMode::Practice ? nullptr : std::make_unique<AgentSmith>(this)),
+        danger(0)
     {
+        localTankId = PLAYER_TANK_ID;
         playersInfo[PLAYER_TANK_ID] = PlayerInfo("you", RED);
-        playersInfo[AI_TANK_ID] = PlayerInfo("Agent Smith", GREY);
+        const char* opponent = "Agent Smith";
+        if(mode == SoloMode::Practice)
+            opponent = "练习靶";
+        else if(mode == SoloMode::Easy)
+            opponent = "Agent Smith · 轻松";
+        playersInfo[AI_TANK_ID] = PlayerInfo(opponent, GREY);
         initAll();
     }
 
 
-    LocalController::~LocalController() {util::Id::reset();}
+    LocalController::~LocalController()
+    {
+        if(controlThread.joinable())
+        {
+            controlLoop->queueInLoop([this] {controlLoop->quit();});
+            controlThread.join();
+        }
+        util::Id::reset();
+    }
 
     void LocalController::start()
     {
@@ -43,26 +61,36 @@ namespace TankTrouble
         cv.wait(lk, [this] () -> bool {return this->started;});
     }
 
-    void LocalController::restart(double delay)
+    void LocalController::setPaused(bool pause)
     {
-        controlLoop->runAfter(delay, [this]() -> void {
-            globalSteps = 0;
-            objects.clear();
-            blocks.clear();
-            deletedObjs.clear();
-            for(int i = 0; i < HORIZON_GRID_NUMBER; i++)
-                for(int j = 0; j < VERTICAL_GRID_NUMBER; j++)
-                {
-                    tankPossibleCollisionBlocks[i][j].clear();
-                    for(int k = 0; k < 8; k++)
-                        shellPossibleCollisionBlocks[i][j][k].clear();
-                }
-            smithDodgeStrategy.reset(nullptr);
-            smithContactStrategy.reset(nullptr);
-            smithAttackStrategy.reset(nullptr);
-            util::Id::reset();
-            initAll();
+        controlLoop->queueInLoop([this, pause] {
+            paused = pause;
+            if(paused)
+            {
+                const auto player = objects.find(PLAYER_TANK_ID);
+                if(player != objects.end())
+                    static_cast<Tank&>(*player->second).stop();
+            }
         });
+    }
+
+    void LocalController::restartRound()
+    {
+        globalSteps = 0;
+        objects.clear();
+        deletedObjs.clear();
+        for(int i = 0; i < HORIZON_GRID_NUMBER; i++)
+            for(int j = 0; j < VERTICAL_GRID_NUMBER; j++)
+            {
+                tankPossibleCollisionBlocks[i][j].clear();
+                for(int k = 0; k < 8; k++)
+                    shellPossibleCollisionBlocks[i][j][k].clear();
+            }
+        smithDodgeStrategy.reset(nullptr);
+        smithContactStrategy.reset(nullptr);
+        smithAttackStrategy.reset(nullptr);
+        util::Id::reset();
+        initAll();
     }
 
     void LocalController::initAll()
@@ -74,7 +102,8 @@ namespace TankTrouble
         std::unique_ptr<Object> smithTank(new Tank(util::Id::getTankId(), pos[1].pos, pos[1].angle, GREY));
         objects[smithTank->id()] = std::move(smithTank);
         danger = 0;
-        smith->initAStar(&blocks);
+        if(smith)
+            smith->initAStar(&blocks);
     }
 
     void LocalController::run()
@@ -91,21 +120,25 @@ namespace TankTrouble
         loop.addEventListener(controlEvent,
                               [this](ev::Event* event){this->controlEventHandler(event);});
 
-        loop.runEvery(0.01, [this]{this->moveAll();});
+        loop.runEvery(SimulationStepSeconds, [this]{this->moveAll();});
 
-        loop.runEvery(0.1, [this]() -> void {
-            Object::PosInfo smithPos;
-            if(!getSmithPosition(smithPos)) return;
-            AgentSmith::PredictingShellList shells = smith->getIncomingShells(smithPos);
-            smith->ballisticsPredict(shells, globalSteps);
-            smith->getDodgeStrategy(smithPos, globalSteps);
-        });
+        if(smith)
+        {
+            const bool easy = mode == SoloMode::Easy;
+            loop.runEvery(easy ? 0.45 : 0.1, [this]() -> void {
+                Object::PosInfo smithPos;
+                if(!getSmithPosition(smithPos)) return;
+                AgentSmith::PredictingShellList shells = smith->getIncomingShells(smithPos);
+                smith->ballisticsPredict(shells, globalSteps);
+                smith->getDodgeStrategy(smithPos, globalSteps);
+            });
 
-        loop.runEvery(0.8, [this] () -> void {
-            Object::PosInfo smithPos, myPos;
-            if(!getSmithPosition(smithPos) || !getMyPosition(myPos)) return;
-            smith->attack(smithPos, myPos, globalSteps);
-        });
+            loop.runEvery(easy ? 1.6 : 0.8, [this] () -> void {
+                Object::PosInfo smithPos, myPos;
+                if(!getSmithPosition(smithPos) || !getMyPosition(myPos)) return;
+                smith->attack(smithPos, myPos, globalSteps);
+            });
+        }
 
         loop.loop();
         controlLoop = nullptr;
@@ -113,7 +146,7 @@ namespace TankTrouble
 
     bool LocalController::getSmithPosition(Object::PosInfo& pos)
     {
-        if(objects.find(AI_TANK_ID) == objects.end()) return false;
+        if(paused || roundRestartTicks > 0 || objects.find(AI_TANK_ID) == objects.end()) return false;
         Tank* smithTank = dynamic_cast<Tank*>(objects[AI_TANK_ID].get());
         pos = smithTank->getCurrentPosition();
         return true;
@@ -147,7 +180,7 @@ namespace TankTrouble
 
     void LocalController::controlEventHandler(ev::Event *event)
     {
-        if(objects.find(PLAYER_TANK_ID) == objects.end()) return;
+        if(paused || roundRestartTicks > 0 || objects.find(PLAYER_TANK_ID) == objects.end()) return;
         auto* ce = dynamic_cast<ControlEvent*>(event);
         Tank* me = dynamic_cast<Tank*>(objects[PLAYER_TANK_ID].get());
         switch (ce->operation())
@@ -180,7 +213,7 @@ namespace TankTrouble
         std::unique_ptr<Object> shell(tank->makeShell());
         objects[shell->id()] = std::move(shell);
 
-        if(objects.find(AI_TANK_ID) == objects.end()) return;
+        if(!smith || mode == SoloMode::Easy || objects.find(AI_TANK_ID) == objects.end()) return;
         Tank* smithTank = dynamic_cast<Tank*>(objects[AI_TANK_ID].get());
         AgentSmith::PredictingShellList shells = smith->getIncomingShells(smithTank->getCurrentPosition());
         smith->ballisticsPredict(shells, globalSteps);
@@ -188,6 +221,14 @@ namespace TankTrouble
 
     void LocalController::moveAll()
     {
+        if(paused)
+            return;
+        if(roundRestartTicks > 0)
+        {
+            if(--roundRestartTicks > 0)
+                return;
+            restartRound();
+        }
         ev::Timestamp before = ev::Timestamp::now();
         globalSteps++;
         deletedObjs.clear();
@@ -233,11 +274,12 @@ namespace TankTrouble
                     {
                         deletedObjs.push_back(id);
                         deletedObjs.push_back(shell->id());
-                        if(id == PLAYER_TANK_ID)
-                            playersInfo[AI_TANK_ID].score_++;
-                        else
-                            playersInfo[PLAYER_TANK_ID].score_++;
-                        restart(1.0);
+                        {
+                            std::lock_guard<std::mutex> lock(playersInfoMu);
+                            const int scorer = id == PLAYER_TANK_ID ? AI_TANK_ID : PLAYER_TANK_ID;
+                            playersInfo[scorer].score_++;
+                        }
+                        roundRestartTicks = RoundRestartTicks;
                         break;
                     }
                 }
@@ -384,6 +426,7 @@ namespace TankTrouble
         maze.generate();
         auto blockPositions = maze.getBlockPositions();
         std::lock_guard<std::mutex> lg(blocksMu);
+        blocks.clear();
         for(const auto& b: blockPositions)
         {
             Block block(util::Id::getBlockId(), b.first, b.second);

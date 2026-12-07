@@ -1,49 +1,43 @@
-//
-// Created by zr on 23-3-9.
-//
-
 #ifndef TANK_TROUBLE_GAME_LOBBY_H
 #define TANK_TROUBLE_GAME_LOBBY_H
+
 #include <gtkmm.h>
 #include "component/RoomItem.h"
 
 namespace TankTrouble
 {
     class OnlineController;
-    struct RoomInfo;
 
-    class GameLobby : public Gtk::Fixed
+    class GameLobby : public Gtk::Box
     {
     public:
         explicit GameLobby(OnlineController* ctl);
-        void getUserInfo();
         void getRoomInfo();
-        sigc::signal<void> signal_logout();
+        Glib::SignalProxy<void> signal_logout();
 
     private:
         void onCreateRoom();
         void onJoinRoom(uint8_t roomId);
-        void onLogout();
+        void onLeaveRoom();
 
         OnlineController* ctl;
+        Gtk::Box header;
+        Gtk::Label title;
         Gtk::Label userInfoLabel;
-        Gtk::Entry newRoomEntry;
-        Gtk::Button newRoomBtn;
         Gtk::Button backBtn;
-
-        Gtk::RadioButton capOption1;
-        void capOption1Clicked();
-        Gtk::RadioButton capOption2;
-        void capOption2Clicked();
-        Gtk::RadioButton capOption3;
-        void capOption3Clicked();
-        uint8_t newRoomCap;
-
+        Gtk::Box content;
+        Gtk::ScrolledWindow roomScroll;
         Gtk::Box roomList;
-        std::vector<RoomInfo> roomInfos;
+        Gtk::Label emptyRooms;
         std::vector<std::unique_ptr<RoomItem>> roomItems;
-        uint8_t joinedRoomId;
-        sigc::signal<void> logout_s;
+        Gtk::Box createForm;
+        Gtk::Label createTitle;
+        Gtk::Entry newRoomEntry;
+        Gtk::ComboBoxText capacity;
+        Gtk::Button newRoomBtn;
+        Gtk::Box footer;
+        Gtk::Label roomStatus;
+        Gtk::Button leaveBtn;
     };
 }
 

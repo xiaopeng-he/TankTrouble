@@ -28,7 +28,8 @@
 #define MAP_A_STAR_X_TO_REAL_X(ax)      static_cast<double>((ax) * A_STAR_GRID_SIZE + A_STAR_GRID_SIZE / 2)
 #define MAP_A_STAR_Y_TO_REAL_Y(ay)      static_cast<double>((ay) * A_STAR_GRID_SIZE + A_STAR_GRID_SIZE / 2)
 
-#define WINDOW_WIDTH                    GAME_VIEW_WIDTH + 100
+#define GAME_PANEL_WIDTH                208
+#define WINDOW_WIDTH                    (GAME_VIEW_WIDTH + GAME_PANEL_WIDTH)
 #define WINDOW_HEIGHT                   GAME_VIEW_HEIGHT
 
 typedef std::vector<double>             Color;
@@ -37,6 +38,6 @@ typedef std::vector<double>             Color;
 #define BLUE                            {0.3, 0.3, 1.0}
 #define GREEN                           {0.3, 1.0, 0.3}
 #define YELLOW                          {0.9, 0.9, 0.3}
-#define GREY                            {0.3, 0.3, 0.3}
+#define GREY                            {0.62, 0.68, 0.72}
 
 #endif //TANK_TROUBLE_DEFS_H

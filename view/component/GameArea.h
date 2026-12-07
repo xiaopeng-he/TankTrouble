@@ -22,6 +22,7 @@ namespace TankTrouble
         bool on_draw(const Cairo::RefPtr<Cairo::Context>& cr) override;
         bool on_timeout();
         Controller* ctl;
+        const int localTankId;
     };
 }
 

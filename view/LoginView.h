@@ -1,26 +1,36 @@
-//
-// Created by zr on 23-3-8.
-//
-
 #ifndef TANK_TROUBLE_LOGIN_VIEW_H
 #define TANK_TROUBLE_LOGIN_VIEW_H
-#include <gtkmm.h>
 
+#include <cstdint>
+#include <gtkmm.h>
 
 namespace TankTrouble
 {
-    class LoginView : public Gtk::Fixed
+    class LoginView : public Gtk::Box
     {
     public:
         LoginView();
-        sigc::signal<void, std::string> signal_login_clicked();
+        sigc::signal<void, std::string, std::string, uint16_t> signal_login_clicked();
+        Glib::SignalProxy<void> signal_back_clicked();
+        void setConnecting(bool connecting);
+        void showError(const Glib::ustring& message);
 
     private:
         void login();
 
-        Gtk::Button loginBtn;
+        Gtk::Box form;
+        Gtk::Label title;
+        Gtk::Label nicknameLabel;
         Gtk::Entry nicknameEntry;
-        sigc::signal<void, std::string> login_s;
+        Gtk::Label addressLabel;
+        Gtk::Box endpoint;
+        Gtk::Entry addressEntry;
+        Gtk::Entry portEntry;
+        Gtk::Label status;
+        Gtk::Box actions;
+        Gtk::Button backBtn;
+        Gtk::Button loginBtn;
+        sigc::signal<void, std::string, std::string, uint16_t> login_s;
     };
 }
 

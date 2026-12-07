@@ -18,10 +18,11 @@ namespace TankTrouble
 
     void Controller::dispatchEvent(ev::Event* event) {controlLoop->dispatchEvent(event);}
 
-    Controller::BlockList* Controller::getBlocks()
+    void Controller::drawBlocks(const Cairo::RefPtr<Cairo::Context>& cr)
     {
-        std::lock_guard<std::mutex> lg(blocksMu);
-        return &blocks;
+        std::lock_guard<std::mutex> lock(blocksMu);
+        for(const auto& entry : blocks)
+            entry.second.draw(cr);
     }
 
     std::vector<PlayerInfo> Controller::getPlaysInfo()
@@ -29,14 +30,34 @@ namespace TankTrouble
         std::vector<PlayerInfo> info;
         std::lock_guard<std::mutex> lg(playersInfoMu);
         for(const auto& entry: playersInfo)
+        {
             info.push_back(entry.second);
-        return std::move(info);
+            info.back().isLocalPlayer_ = entry.first == localTankId;
+        }
+        return info;
+    }
+
+    int Controller::getLocalTankId()
+    {
+        std::lock_guard<std::mutex> lg(playersInfoMu);
+        return localTankId;
+    }
+
+    std::optional<int> Controller::getLocalAmmo()
+    {
+        const auto objects = getObjects();
+        const auto tank = objects->find(getLocalTankId());
+        if(tank != objects->end())
+            return static_cast<const Tank&>(*tank->second).remainShells();
+        return std::nullopt;
     }
 
     Controller::~Controller()
     {
-        controlLoop->quit();
         if(controlThread.joinable())
+        {
+            controlLoop->quit();
             controlThread.join();
+        }
     }
 }

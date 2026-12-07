@@ -5,43 +5,221 @@
 #include "GameView.h"
 #include "defs.h"
 
+#include <algorithm>
+
 namespace TankTrouble
 {
-    GameView::GameView(Controller* ctl):
-            ctl(ctl),
-            gameArea(ctl)
+    namespace
     {
+        void addBattleStyles(const Glib::RefPtr<Gdk::Screen>& screen)
+        {
+            static const bool installed = [&screen] {
+                auto provider = Gtk::CssProvider::create();
+                provider->load_from_data(R"CSS(
+.score-notice { background-color: #172d36; color: #f3fafa;
+                border: 1px solid #729197; border-radius: 8px; padding: 8px 15px;
+                font-size: 16px; font-weight: bold; }
+.score-notice.own-score { background-color: #163e38; color: #c7fff2; border-color: #8debd9; }
+.pause-card { background-color: #162831; color: #eef7f5; border: 1px solid #7faaa9;
+               border-radius: 10px; padding: 23px 28px; }
+.pause-card .pause-title { font-size: 23px; font-weight: bold; }
+.pause-card button { background-image: none; background-color: #85e2cf; color: #10282a;
+                     border-color: #85e2cf; text-shadow: none; }
+.battle-panel { background-color: #162831; color: #eef7f5; padding: 16px; }
+.battle-panel .scoreboard-title { font-size: 18px; font-weight: bold; }
+.battle-panel .scoreboard-row { background-color: #223942; border-radius: 6px; padding: 4px 8px; }
+.battle-panel .local-player { background-color: #33525a; }
+.battle-panel .you-marker { background-color: #a0e8d9; color: #12343b;
+                            border-radius: 4px; padding: 1px 4px; font-size: 11px; font-weight: bold; }
+.battle-panel .player-score { color: #8debd9; font-size: 16px; font-weight: bold; }
+.battle-panel .ammo-label { color: #e0efed; font-weight: bold; font-size: 13px; }
+.battle-panel .ammo-gauge trough { border: none; background-color: transparent; padding: 0; }
+.battle-panel .ammo-gauge block { min-width: 12px; min-height: 7px; border-radius: 2px; margin-right: 3px; }
+.battle-panel .ammo-gauge block.filled { background-color: #8debd9; border-color: #8debd9; }
+.battle-panel .ammo-gauge block.empty { background-color: #2b4650; border-color: #59727a; }
+.battle-panel .controls-hint { color: #bed4d8; font-size: 12px; }
+.battle-panel button { background-image: none; background-color: #25424b; color: #eef7f5;
+                       border: 1px solid #52717a; border-radius: 6px; box-shadow: none; }
+.battle-panel button:hover { background-color: #335863; }
+)CSS");
+                Gtk::StyleContext::add_provider_for_screen(
+                    screen, provider, GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
+                return true;
+            }();
+            (void)installed;
+        }
+    }
+
+    GameView::GameView(Controller* ctl):
+            Gtk::Box(Gtk::ORIENTATION_HORIZONTAL),
+            ctl(ctl),
+            gameArea(ctl),
+            panel(Gtk::ORIENTATION_VERTICAL, 12),
+            scoreboardTitle("比分"),
+            scoreboard(Gtk::ORIENTATION_VERTICAL, 5),
+            ammoPanel(Gtk::ORIENTATION_VERTICAL, 5),
+            pauseBtn("暂停（Esc）"),
+            pauseCard(Gtk::ORIENTATION_VERTICAL, 12),
+            pauseTitle("已暂停"),
+            resumeBtn("继续游戏"),
+            quitBtn("退出")
+    {
+        addBattleStyles(get_screen());
         gameArea.set_size_request(GAME_VIEW_WIDTH, GAME_VIEW_HEIGHT);
-        put(gameArea, 0, 0);
-        quitBtn.set_label("退出");
-        quitBtn.set_size_request(50, 40);
+        battleArea.add(gameArea);
+        scoreNotice.set_halign(Gtk::ALIGN_CENTER);
+        scoreNotice.set_valign(Gtk::ALIGN_START);
+        scoreNotice.set_margin_top(16);
+        scoreNotice.set_transition_type(Gtk::REVEALER_TRANSITION_TYPE_CROSSFADE);
+        scoreNotice.set_transition_duration(140);
+        scoreNoticeLabel.set_ellipsize(Pango::ELLIPSIZE_END);
+        scoreNoticeLabel.set_max_width_chars(32);
+        scoreNoticeLabel.get_style_context()->add_class("score-notice");
+        scoreNotice.add(scoreNoticeLabel);
+        battleArea.add_overlay(scoreNotice);
+        battleArea.set_overlay_pass_through(scoreNotice, true);
+        pack_start(battleArea, Gtk::PACK_SHRINK);
+
+        panel.set_size_request(GAME_PANEL_WIDTH, GAME_VIEW_HEIGHT);
+        panel.get_style_context()->add_class("battle-panel");
+        scoreboardTitle.set_xalign(0.0);
+        scoreboardTitle.get_style_context()->add_class("scoreboard-title");
+        panel.pack_start(scoreboardTitle, Gtk::PACK_SHRINK);
+        panel.pack_start(scoreboard, Gtk::PACK_EXPAND_WIDGET);
+
+        ammoPanel.set_no_show_all(true);
+        ammoLabel.set_xalign(0.0);
+        ammoLabel.get_style_context()->add_class("ammo-label");
+        ammoGauge.set_max_value(Tank::MaxAmmo);
+        ammoGauge.set_mode(Gtk::LEVEL_BAR_MODE_DISCRETE);
+        ammoGauge.get_style_context()->add_class("ammo-gauge");
+        ammoPanel.pack_start(ammoLabel, Gtk::PACK_SHRINK);
+        ammoPanel.pack_start(ammoGauge, Gtk::PACK_SHRINK);
+        ammoPanel.show_all_children();
+        panel.pack_start(ammoPanel, Gtk::PACK_SHRINK);
+
+        controlsHint.set_text("↑ ↓ 前进／后退\n← → 左转／右转\n空格键开火");
+        controlsHint.set_xalign(0.0);
+        controlsHint.get_style_context()->add_class("controls-hint");
+        panel.pack_start(controlsHint, Gtk::PACK_SHRINK);
+
         quitBtn.set_can_focus(false);
         quitBtn.signal_clicked().connect(sigc::mem_fun(*this, &GameView::onQuit));
-        put(quitBtn, WINDOW_WIDTH - 60, WINDOW_HEIGHT - 50);
-        Glib::signal_timeout().connect(
-                sigc::mem_fun(*this, &GameView::getPlayersInfo),
-                30);
+        panel.pack_start(quitBtn, Gtk::PACK_SHRINK);
+        if(canPause())
+        {
+            pauseBtn.set_can_focus(false);
+            pauseBtn.signal_clicked().connect(sigc::mem_fun(*this, &GameView::togglePause));
+            panel.pack_start(pauseBtn, Gtk::PACK_SHRINK);
+
+            pauseCard.set_halign(Gtk::ALIGN_CENTER);
+            pauseCard.set_valign(Gtk::ALIGN_CENTER);
+            pauseCard.set_no_show_all(true);
+            pauseCard.get_style_context()->add_class("pause-card");
+            pauseTitle.get_style_context()->add_class("pause-title");
+            pauseCard.pack_start(pauseTitle, Gtk::PACK_SHRINK);
+            pauseCard.pack_start(resumeBtn, Gtk::PACK_SHRINK);
+            resumeBtn.signal_clicked().connect(sigc::mem_fun(*this, &GameView::togglePause));
+            pauseCard.show_all_children();
+            battleArea.add_overlay(pauseCard);
+        }
+        pack_start(panel, Gtk::PACK_EXPAND_WIDGET);
+
+        updateScoreboard();
+        Glib::signal_timeout().connect(sigc::mem_fun(*this, &GameView::updateScoreboard), 100);
         show_all_children();
     }
 
-    bool GameView::getPlayersInfo()
+    bool GameView::updateScoreboard()
     {
-        for(auto& item : playerInfoItems)
-            remove(item);
-        playerInfoItems.clear();
-        std::vector<PlayerInfo> players = std::move(ctl->getPlaysInfo());
-        for(const PlayerInfo& player: players)
-            playerInfoItems.emplace_back(player.nickname_, player.score_, player.color_);
-        double gap = (GAME_VIEW_HEIGHT - 50) / static_cast<double>(playerInfoItems.size());
-        for(int i = 0; i < playerInfoItems.size(); i++)
+        auto players = ctl->getPlaysInfo();
+        const PlayerInfo* scorer = nullptr;
+        uint32_t gainedPoints = 0;
+        for(const auto& player: players)
         {
-            put(playerInfoItems[i], GAME_VIEW_WIDTH, i * gap + 50);
-            playerInfoItems[i].show();
+            const auto previous = std::find_if(previousPlayers.begin(), previousPlayers.end(),
+                [&player](const PlayerInfo& other) { return other.nickname_ == player.nickname_; });
+            if(previous != previousPlayers.end() && player.score_ > previous->score_ &&
+               (!scorer || player.isLocalPlayer_))
+            {
+                scorer = &player;
+                gainedPoints = player.score_ - previous->score_;
+            }
         }
+        if(scorer)
+            showScoreNotice(*scorer, gainedPoints);
+
+
+        while(playerInfoItems.size() > players.size())
+            playerInfoItems.pop_back();
+        for(std::size_t i = 0; i < players.size(); ++i)
+        {
+            if(i == playerInfoItems.size())
+            {
+                auto item = std::make_unique<PlayerInfoItem>();
+                scoreboard.pack_start(*item, Gtk::PACK_SHRINK);
+                item->show_all();
+                playerInfoItems.push_back(std::move(item));
+            }
+            playerInfoItems[i]->update(players[i]);
+        }
+        previousPlayers = std::move(players);
+        updateAmmo();
         return true;
     }
 
+    void GameView::updateAmmo()
+    {
+        const auto ammo = ctl->getLocalAmmo();
+        ammoPanel.set_visible(ammo.has_value());
+        if(!ammo)
+            return;
+
+        ammoGauge.set_value(*ammo);
+        auto text = "弹药 " + std::to_string(*ammo) + " / " + std::to_string(Tank::MaxAmmo);
+        if(*ammo == 0)
+            text += " · 等待回收";
+        if(ammoLabel.get_text() != text)
+            ammoLabel.set_text(text);
+    }
+
+    void GameView::showScoreNotice(const PlayerInfo& player, uint32_t points)
+    {
+        auto style = scoreNoticeLabel.get_style_context();
+        if(player.isLocalPlayer_)
+            style->add_class("own-score");
+        else
+            style->remove_class("own-score");
+        const auto name = player.isLocalPlayer_ ? "你" : player.nickname_;
+        scoreNoticeLabel.set_text(name + "得分  +" + std::to_string(points));
+        scoreNotice.set_reveal_child(true);
+        scoreNoticeTimeout.disconnect();
+        scoreNoticeTimeout =
+            Glib::signal_timeout().connect(sigc::mem_fun(*this, &GameView::hideScoreNotice), 1900);
+    }
+
+    bool GameView::hideScoreNotice()
+    {
+        scoreNotice.set_reveal_child(false);
+        return false;
+    }
+
     sigc::signal<void> GameView::signal_quit_game() {return quit_s;}
+
+    sigc::signal<void> GameView::signal_pause_changed() {return pauseChanged;}
+
+    void GameView::togglePause()
+    {
+        if(!canPause())
+            return;
+        paused = !paused;
+        ctl->setPaused(paused);
+        pauseCard.set_visible(paused);
+        pauseBtn.set_label(paused ? "继续（Esc）" : "暂停（Esc）");
+        if(paused)
+            resumeBtn.grab_focus();
+        pauseChanged.emit();
+    }
 
     void GameView::onQuit()
     {

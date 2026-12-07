@@ -2,25 +2,37 @@
 
 **本仓库是 TankTrouble 的linux PC端，TankTrouble 服务器在另一个仓库中**
 
-[TankTroubleServer](https://github.com/JustDoIt0910/TankTroubleServer)
+[TankTroubleServer](https://github.com/xiaopeng-he/TankTroubleServer)
 
+### Debian 13 试玩包
 
-**项目依赖gtkmm-3.0，如果没有的话需要先安装gtkmm**
+在 Debian 13 amd64 上，下载试玩包后可用 APT 安装。安装完成后，从应用菜单启动 **TankTrouble**。
+
 ```bash
-apt-get install libgtkmm-3.0-dev
+sudo apt install ./tanktrouble_0.1.0~preview2_amd64.deb
 ```
-**编译**
+
+射击练习和单人游戏可以直接游玩。多人对战需要可访问的 TankTroubleServer。
+
+### 从源代码构建
+
 ```bash
-git clone https://github.com/JustDoIt0910/TankTrouble.git
-cd TankTrouble
+sudo apt install build-essential cmake pkg-config libgtkmm-3.0-dev
 git submodule update --init --recursive
-mkdir build && cd build
-cmake ..
-make
-./TankTrouble
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --parallel
+./build/TankTrouble
 ```
 
-**入口可以选择玩单机还是联网**
+在 Debian 13 上生成同版安装包：
+
+```bash
+cpack --config build/CPackConfig.cmake -G DEB -B build/packages
+```
+
+**入口可以选择单人对战、射击练习或联网对战。**
+
+射击练习保留随机迷宫和炮弹反弹，练习靶保持静止且不会开火。单人游戏可选择轻松或标准难度。轻松难度的 Agent Smith 仍会追击和开火，闪避较慢，进攻决策的间隔更长。用方向键驾驶，按空格键开火。
 
 ![entry](https://github.com/JustDoIt0910/MarkDownPictures/blob/main/TankTrouble/entry.png)
 
@@ -31,6 +43,8 @@ make
 ![single](https://github.com/JustDoIt0910/MarkDownPictures/blob/main/TankTrouble/single.png)
 
 
+
+多人模式支持在登录界面填写服务器 IPv4 地址和 TCP 端口。服务端还需开放 TCP 端口加一的 UDP 端口。客户端完成 TCP 登录和 UDP 握手后进入大厅。
 
 **在线模式登录以后进入大厅，可以看到已有的房间，也可以新开房间，支持2/3/4人的房间，人数再多没必要，毕竟地图大小固定了。房间人满后游戏自动开始**
 
