@@ -59,17 +59,24 @@ namespace TankTrouble
 
     OnlineController::~OnlineController()
     {
-        if(udpChannel)
-        {
-            ev::CountDownLatch latch(1);
-            controlLoop->runInLoop([this, &latch] () {
+        if(!controlThread.joinable())
+            return;
+
+        controlLoop->queueInLoop([this] {
+            handshakeSuccess = true;
+            if(udpChannel)
+            {
                 udpChannel->disableAll();
                 udpChannel->remove();
-                latch.countDown();
-            });
-            latch.wait();
-        }
-        ::close(udpSocket);
+                udpChannel.reset();
+            }
+            if(udpSocket >= 0)
+                ::close(udpSocket);
+            client.reset();
+            // TcpClient queues its final connection close on this loop.
+            controlLoop->queueInLoop([this] { controlLoop->quit(); });
+        });
+        controlThread.join();
     }
 
     void OnlineController::start()
@@ -147,6 +154,8 @@ namespace TankTrouble
 
     void OnlineController::sendLoginMessage(const TcpConnectionPtr& conn)
     {
+        if(!conn->connected())
+            return;
         udpSocket = socket(AF_INET, SOCK_DGRAM, 0);
         if(udpSocket < 0)
             abort();
@@ -207,7 +216,6 @@ namespace TankTrouble
         std::lock_guard<std::mutex> lg(userInfoMu);
         userInfo.nickname_ = name;
         userInfo.score_ = score;
-        interface->notifyLoginSuccess();
     }
 
     void OnlineController::onRoomsUpdate(const TcpConnectionPtr& conn, Message message, ev::Timestamp)
@@ -351,10 +359,10 @@ namespace TankTrouble
         struct sockaddr servAddr{};
         auto len = static_cast<socklen_t>(sizeof(servAddr));
         ssize_t n = ::recvfrom(udpSocket, buf, sizeof(buf), 0, &servAddr, &len);
+        if(n < static_cast<ssize_t>(HeaderLen))
+            return;
         Buffer data;
         data.append(buf, n);
-        if(data.readableBytes() < HeaderLen)
-            return;
         FixHeader header = getHeader(&data);
         if(data.readableBytes() >= HeaderLen + header.messageLen)
         {
@@ -370,8 +378,8 @@ namespace TankTrouble
                 Message message = codec.getEmptyMessage(MSG_UDP_HANDSHAKE);
                 message.fill(&data);
                 std::string ack = message.getField<Field<std::string>>("msg").get();
-                if(ack == "handshake")
-                    handshakeSuccess = true;
+                if(ack == "handshake" && !handshakeSuccess.exchange(true))
+                    interface->notifyLoginSuccess();
             }
         }
         else return;

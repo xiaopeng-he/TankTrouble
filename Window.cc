@@ -22,6 +22,7 @@ namespace TankTrouble
         entryView.signal_choose_local().connect(sigc::mem_fun(*this, &Window::onUserChooseLocal));
         entryView.signal_choose_online().connect(sigc::mem_fun(*this, &Window::onUserChooseOnline));
         loginView.signal_login_clicked().connect(sigc::mem_fun(*this, &Window::onUserLogin));
+        loginView.signal_back_clicked().connect(sigc::mem_fun(*this, &Window::toEntryView));
         add(entryView);
 
         loginSuccessNotifier.connect(sigc::mem_fun(*this, &Window::onLoginSuccess));
@@ -62,22 +63,34 @@ namespace TankTrouble
     void Window::onUserChooseOnline()
     {
         remove();
-        ctl = std::make_unique<OnlineController>(this, Inet4Address("110.40.210.125", 8080));
-        ctl->start();
+        loginView.setConnecting(false);
         add(loginView);
         loginView.show();
     }
 
-    void Window::onUserLogin(const std::string& nickname)
+    void Window::onUserLogin(const std::string& nickname, const std::string& address, uint16_t port)
     {
-        auto* onlineController = dynamic_cast<OnlineController*>(ctl.get());
-        onlineController->login(nickname);
+        loginView.setConnecting(true);
+        auto online = std::make_unique<OnlineController>(this, Inet4Address(address, port));
+        online->start();
+        online->login(nickname);
+        ctl = std::move(online);
+        loginTimeout = Glib::signal_timeout().connect(sigc::mem_fun(*this, &Window::onLoginTimeout), 8000);
+    }
+
+    bool Window::onLoginTimeout()
+    {
+        ctl.reset();
+        loginView.setConnecting(false);
+        loginView.showError("连接超时，请检查服务器地址和端口后重试。");
+        return false;
     }
 
     void Window::toEntryView()
     {
         resetControls();
         remove();
+        loginTimeout.disconnect();
         if(gameView) gameView.reset();
         if(gameLobby) gameLobby.reset();
         if(ctl) ctl.reset();
@@ -88,12 +101,16 @@ namespace TankTrouble
 
     void Window::onLoginSuccess()
     {
-        remove();
         auto* onlineController = dynamic_cast<OnlineController*>(ctl.get());
+        if(get_child() != &loginView || !onlineController || !onlineController->isReady())
+            return;
+        loginTimeout.disconnect();
+        remove();
         gameLobby = std::make_unique<GameLobby>(onlineController);
         gameLobby->signal_logout().connect(sigc::mem_fun(*this, &Window::toEntryView));
         add(*gameLobby);
         gameLobby->show();
+        gameLobby->getRoomInfo();
     }
 
     void Window::onRoomsUpdate()
@@ -195,5 +212,11 @@ namespace TankTrouble
         return Gtk::Window::on_focus_out_event(event);
     }
 
-    Window::~Window() = default;
+    Window::~Window()
+    {
+        loginTimeout.disconnect();
+        gameView.reset();
+        gameLobby.reset();
+        ctl.reset();
+    }
 }

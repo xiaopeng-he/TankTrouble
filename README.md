@@ -34,6 +34,8 @@ make
 
 
 
+多人模式支持在登录界面填写服务器 IPv4 地址和 TCP 端口。服务端还需开放 TCP 端口加一的 UDP 端口。客户端完成 TCP 登录和 UDP 握手后进入大厅。
+
 **在线模式登录以后进入大厅，可以看到已有的房间，也可以新开房间，支持2/3/4人的房间，人数再多没必要，毕竟地图大小固定了。房间人满后游戏自动开始**
 
 ![lobby](https://github.com/JustDoIt0910/MarkDownPictures/blob/main/TankTrouble/gameLobby.png)

@@ -40,7 +40,8 @@ namespace TankTrouble
         void onUserChooseLocal();
         void startSoloGame(SoloMode mode);
         void onUserChooseOnline();
-        void onUserLogin(const std::string& nickname);
+        void onUserLogin(const std::string& nickname, const std::string& address, uint16_t port);
+        bool onLoginTimeout();
         void toEntryView();
 
         void onLoginSuccess();
@@ -54,6 +55,7 @@ namespace TankTrouble
         EntryView entryView;
         LoginView loginView;
 
+        sigc::connection loginTimeout;
         Glib::Dispatcher loginSuccessNotifier;
         Glib::Dispatcher roomUpdateNotifier;
         Glib::Dispatcher gameOnNotifier;
