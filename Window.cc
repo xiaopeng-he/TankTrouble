@@ -122,7 +122,7 @@ namespace TankTrouble
     void Window::onGameBegin()
     {
         auto* online = dynamic_cast<OnlineController*>(ctl.get());
-        if(get_child() != gameLobby.get() || !online || !online->hasJoinedRoom())
+        if(get_child() != gameLobby.get() || !online || !online->isMatchReady())
             return;
         remove();
         gameView = std::make_unique<GameView>(ctl.get());

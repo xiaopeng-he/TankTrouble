@@ -26,13 +26,14 @@ namespace TankTrouble
         void start() override;
         void quitGame() override;
         std::optional<int> getLocalAmmo() override;
+        std::optional<OnlineRoundStatus> getOnlineRoundStatus() override;
         void login(const std::string& name);
         bool isReady() const {return handshakeSuccess.load();}
         void createNewRoom(const std::string& name, uint8_t cap);
         void joinRoom(uint8_t roomId);
         OnlineUser getUserInfo();
         LobbyInfo getLobbyInfo();
-        bool hasJoinedRoom();
+        bool isMatchReady();
 
     private:
         void run();
@@ -61,18 +62,23 @@ namespace TankTrouble
         std::atomic<bool> handshakeSuccess;
         uint32_t userId;
         std::optional<int> localAmmo;
+        std::optional<OnlineRoundStatus> roundStatus;
 
         Codec codec;
         std::string nickname;
 
         std::mutex userInfoMu;
         OnlineUser userInfo;
+        // On the network loop, this belongs to one successful room admission.
+        uint32_t localRoomScore = 0;
 
         std::mutex roomsInfoMu;
         std::vector<RoomInfo> roomsInfo;
 
         uint8_t joinedRoomId;
         RoomJoinState joinState = RoomJoinState::Idle;
+        enum class MatchState { Waiting, LoadingMap, Ready };
+        MatchState matchState = MatchState::Waiting;
     };
 }
 

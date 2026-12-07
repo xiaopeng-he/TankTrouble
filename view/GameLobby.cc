@@ -50,10 +50,6 @@ namespace TankTrouble
         set_size_request(WINDOW_WIDTH, WINDOW_HEIGHT);
 
         title.get_style_context()->add_class("lobby-title");
-        const auto user = ctl->getUserInfo();
-        const auto userText = user.nickname_ + "  ·  历史分数 " + std::to_string(user.score_);
-        userInfoLabel.set_text(userText);
-        userInfoLabel.set_tooltip_text(userText);
         userInfoLabel.set_ellipsize(Pango::ELLIPSIZE_END);
         userInfoLabel.set_xalign(1.0);
         userInfoLabel.get_style_context()->add_class("lobby-secondary");
@@ -109,6 +105,13 @@ namespace TankTrouble
 
     void GameLobby::getRoomInfo()
     {
+        const auto user = ctl->getUserInfo();
+        const auto userText = user.nickname_ + "  ·  历史分数 " + std::to_string(user.score_);
+        if(userInfoLabel.get_text() != userText)
+        {
+            userInfoLabel.set_text(userText);
+            userInfoLabel.set_tooltip_text(userText);
+        }
         const auto lobby = ctl->getLobbyInfo();
         const bool mayJoin = lobby.joinedRoomId == 0 && lobby.joinState != RoomJoinState::Joining;
         roomItems.clear();
