@@ -25,6 +25,7 @@ namespace TankTrouble
         bool updateScoreboard();
         void updatePractice(PracticeStage stage, const std::vector<PlayerInfo>& players);
         void updateAmmo();
+        void updateControlsHint();
         void showScoreNotice(const PlayerInfo& player, uint32_t points);
         void showNotice(const std::string& text, bool ownScore, unsigned int duration);
         bool hideScoreNotice();
