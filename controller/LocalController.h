@@ -70,13 +70,13 @@ namespace TankTrouble
         bool getSmithPosition(Object::PosInfo& pos);
         bool getMyPosition(Object::PosInfo& pos);
 
+        const SoloMode mode;
         Maze maze;
         std::vector<int> deletedObjs;
         ObjectList objects;
         std::vector<int> shellPossibleCollisionBlocks[HORIZON_GRID_NUMBER][VERTICAL_GRID_NUMBER][8];
         std::vector<int> tankPossibleCollisionBlocks[HORIZON_GRID_NUMBER][VERTICAL_GRID_NUMBER];
         uint64_t globalSteps;
-        const SoloMode mode;
 
         friend class AgentSmith;
         friend class DodgeStrategy;

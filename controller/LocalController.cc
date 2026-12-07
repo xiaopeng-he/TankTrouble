@@ -24,8 +24,8 @@ namespace TankTrouble
 
     LocalController::LocalController(SoloMode mode):
         Controller(),
-        globalSteps(0),
         mode(mode),
+        globalSteps(0),
         smith(mode == SoloMode::Practice ? nullptr : std::make_unique<AgentSmith>(this)),
         danger(0)
     {
