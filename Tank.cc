@@ -11,7 +11,7 @@ namespace TankTrouble
 {
     Tank::Tank(int id, const util::Vec& p, double angle, const Color& c):
         Object(p, angle, c, id),
-        remainBullets(5)
+        remainBullets(MaxAmmo)
     {}
 
     void Tank::stop()

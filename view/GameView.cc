@@ -32,6 +32,11 @@ namespace TankTrouble
 .battle-panel .you-marker { background-color: #a0e8d9; color: #12343b;
                             border-radius: 4px; padding: 1px 4px; font-size: 11px; font-weight: bold; }
 .battle-panel .player-score { color: #8debd9; font-size: 16px; font-weight: bold; }
+.battle-panel .ammo-label { color: #e0efed; font-weight: bold; font-size: 13px; }
+.battle-panel .ammo-gauge trough { border: none; background-color: transparent; padding: 0; }
+.battle-panel .ammo-gauge block { min-width: 12px; min-height: 7px; border-radius: 2px; margin-right: 3px; }
+.battle-panel .ammo-gauge block.filled { background-color: #8debd9; border-color: #8debd9; }
+.battle-panel .ammo-gauge block.empty { background-color: #2b4650; border-color: #59727a; }
 .battle-panel .controls-hint { color: #bed4d8; font-size: 12px; }
 .battle-panel button { background-image: none; background-color: #25424b; color: #eef7f5;
                        border: 1px solid #52717a; border-radius: 6px; box-shadow: none; }
@@ -52,6 +57,7 @@ namespace TankTrouble
             panel(Gtk::ORIENTATION_VERTICAL, 12),
             scoreboardTitle("比分"),
             scoreboard(Gtk::ORIENTATION_VERTICAL, 5),
+            ammoPanel(Gtk::ORIENTATION_VERTICAL, 5),
             pauseBtn("暂停（Esc）"),
             pauseCard(Gtk::ORIENTATION_VERTICAL, 12),
             pauseTitle("已暂停"),
@@ -80,6 +86,17 @@ namespace TankTrouble
         scoreboardTitle.get_style_context()->add_class("scoreboard-title");
         panel.pack_start(scoreboardTitle, Gtk::PACK_SHRINK);
         panel.pack_start(scoreboard, Gtk::PACK_EXPAND_WIDGET);
+
+        ammoPanel.set_no_show_all(true);
+        ammoLabel.set_xalign(0.0);
+        ammoLabel.get_style_context()->add_class("ammo-label");
+        ammoGauge.set_max_value(Tank::MaxAmmo);
+        ammoGauge.set_mode(Gtk::LEVEL_BAR_MODE_DISCRETE);
+        ammoGauge.get_style_context()->add_class("ammo-gauge");
+        ammoPanel.pack_start(ammoLabel, Gtk::PACK_SHRINK);
+        ammoPanel.pack_start(ammoGauge, Gtk::PACK_SHRINK);
+        ammoPanel.show_all_children();
+        panel.pack_start(ammoPanel, Gtk::PACK_SHRINK);
 
         controlsHint.set_text("↑ ↓ 前进／后退\n← → 左转／右转\n空格键开火");
         controlsHint.set_xalign(0.0);
@@ -147,7 +164,23 @@ namespace TankTrouble
             playerInfoItems[i]->update(players[i]);
         }
         previousPlayers = std::move(players);
+        updateAmmo();
         return true;
+    }
+
+    void GameView::updateAmmo()
+    {
+        const auto ammo = ctl->getLocalAmmo();
+        ammoPanel.set_visible(ammo.has_value());
+        if(!ammo)
+            return;
+
+        ammoGauge.set_value(*ammo);
+        auto text = "弹药 " + std::to_string(*ammo) + " / " + std::to_string(Tank::MaxAmmo);
+        if(*ammo == 0)
+            text += " · 等待回收";
+        if(ammoLabel.get_text() != text)
+            ammoLabel.set_text(text);
     }
 
     void GameView::showScoreNotice(const PlayerInfo& player, uint32_t points)

@@ -10,6 +10,7 @@
 #include <map>
 #include <condition_variable>
 #include <mutex>
+#include <optional>
 #include <thread>
 #include "Tank.h"
 #include "Block.h"
@@ -35,6 +36,7 @@ namespace TankTrouble
         BlockList* getBlocks();
         std::vector<PlayerInfo> getPlaysInfo();
         int getLocalTankId();
+        virtual std::optional<int> getLocalAmmo();
         virtual void quitGame() {}
         virtual bool canPause() const {return false;}
         virtual void setPaused(bool) {}

@@ -42,6 +42,15 @@ namespace TankTrouble
         return localTankId;
     }
 
+    std::optional<int> Controller::getLocalAmmo()
+    {
+        const auto objects = getObjects();
+        const auto tank = objects->find(getLocalTankId());
+        if(tank != objects->end())
+            return static_cast<const Tank&>(*tank->second).remainShells();
+        return std::nullopt;
+    }
+
     Controller::~Controller()
     {
         if(controlThread.joinable())
