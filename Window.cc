@@ -47,6 +47,7 @@ namespace TankTrouble
         ctl->start();
         gameView = std::make_unique<GameView>(ctl.get());
         gameView->signal_quit_game().connect(sigc::mem_fun(*this, &Window::toEntryView));
+        gameView->signal_pause_changed().connect(sigc::mem_fun(*this, &Window::resetControls));
         add(*gameView);
         gameView->show();
     }
@@ -73,6 +74,7 @@ namespace TankTrouble
         if(gameView) gameView.reset();
         if(gameLobby) gameLobby.reset();
         if(ctl) ctl.reset();
+        escapePressed = false;
         add(entryView);
         entryView.show();
     }
@@ -131,6 +133,16 @@ namespace TankTrouble
         if(!isPlaying())
             return false;
 
+        if(keyval == GDK_KEY_Escape && gameView->canPause())
+        {
+            if(pressed && !escapePressed)
+                gameView->togglePause();
+            escapePressed = pressed;
+            return true;
+        }
+        if(gameView->isPaused())
+            return keyval == GDK_KEY_space;
+
         for(auto& key : movementKeys)
         {
             if(keyval != key.keyval)
@@ -172,6 +184,7 @@ namespace TankTrouble
             }
         }
         resetControls();
+        escapePressed = false;
         return Gtk::Window::on_focus_out_event(event);
     }
 

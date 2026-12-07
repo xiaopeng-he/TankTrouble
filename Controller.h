@@ -36,6 +36,8 @@ namespace TankTrouble
         std::vector<PlayerInfo> getPlaysInfo();
         int getLocalTankId();
         virtual void quitGame() {}
+        virtual bool canPause() const {return false;}
+        virtual void setPaused(bool) {}
 
         virtual ~Controller();
 

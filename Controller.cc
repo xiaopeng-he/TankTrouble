@@ -44,8 +44,10 @@ namespace TankTrouble
 
     Controller::~Controller()
     {
-        controlLoop->quit();
         if(controlThread.joinable())
+        {
+            controlLoop->quit();
             controlThread.join();
+        }
     }
 }

@@ -15,6 +15,10 @@ namespace TankTrouble
     public:
         explicit GameView(Controller* ctl);
         sigc::signal<void> signal_quit_game();
+        sigc::signal<void> signal_pause_changed();
+        bool canPause() const {return ctl->canPause();}
+        bool isPaused() const {return paused;}
+        void togglePause();
 
     private:
         void onQuit();
@@ -34,6 +38,12 @@ namespace TankTrouble
         std::vector<std::unique_ptr<PlayerInfoItem>> playerInfoItems;
         std::vector<PlayerInfo> previousPlayers;
         Gtk::Label controlsHint;
+        Gtk::Button pauseBtn;
+        Gtk::Box pauseCard;
+        Gtk::Label pauseTitle;
+        Gtk::Button resumeBtn;
+        bool paused = false;
+        sigc::signal<void> pauseChanged;
         Gtk::Button quitBtn;
         sigc::signal<void> quit_s;
     };
