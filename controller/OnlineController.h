@@ -28,7 +28,8 @@ namespace TankTrouble
         void createNewRoom(const std::string& name, uint8_t cap);
         void joinRoom(uint8_t roomId);
         OnlineUser getUserInfo();
-        std::vector<RoomInfo> getRoomInfos(uint8_t* currentRoomId);
+        LobbyInfo getLobbyInfo();
+        bool hasJoinedRoom();
 
     private:
         void run();
@@ -67,6 +68,7 @@ namespace TankTrouble
         std::vector<RoomInfo> roomsInfo;
 
         uint8_t joinedRoomId;
+        RoomJoinState joinState = RoomJoinState::Idle;
     };
 }
 
