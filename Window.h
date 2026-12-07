@@ -30,6 +30,7 @@ namespace TankTrouble
 
     private:
 
+        void onUserChooseLocal();
         void startSoloGame(bool practice);
         void onUserChooseOnline();
         void onUserLogin(const std::string& nickname);

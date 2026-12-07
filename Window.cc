@@ -24,8 +24,7 @@ namespace TankTrouble
         set_default_size(WINDOW_WIDTH, WINDOW_HEIGHT);
         set_resizable(false);
         add_events(Gdk::KEY_PRESS_MASK | Gdk::KEY_RELEASE_MASK);
-        entryView.signal_choose_local().connect([this] { startSoloGame(false); });
-        entryView.signal_choose_practice().connect([this] { startSoloGame(true); });
+        entryView.signal_choose_local().connect(sigc::mem_fun(*this, &Window::onUserChooseLocal));
         entryView.signal_choose_online().connect(sigc::mem_fun(*this, &Window::onUserChooseOnline));
         loginView.signal_login_clicked().connect(sigc::mem_fun(*this, &Window::onUserLogin));
         add(entryView);
@@ -35,6 +34,7 @@ namespace TankTrouble
         gameOnNotifier.connect(sigc::mem_fun(*this, &Window::onGameBegin));
         gameOffNotifier.connect(sigc::mem_fun(*this, &Window::onGameOff));
 
+        entryView.signal_choose_practice().connect([this] { startSoloGame(true); });
         entryView.show();
     }
 
@@ -45,6 +45,11 @@ namespace TankTrouble
     void Window::notifyGameOn() {gameOnNotifier.emit();}
 
     void Window::notifyGameOff() {gameOffNotifier.emit();}
+
+    void Window::onUserChooseLocal()
+    {
+        startSoloGame(false);
+    }
 
     void Window::startSoloGame(bool practice)
     {
