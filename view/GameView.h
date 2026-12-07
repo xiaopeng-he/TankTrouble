@@ -10,19 +10,22 @@
 
 namespace TankTrouble
 {
-    class GameView : public Gtk::Fixed
+    class GameView : public Gtk::Box
     {
     public:
         explicit GameView(Controller* ctl);
-        bool getPlayersInfo();
         sigc::signal<void> signal_quit_game();
 
     private:
         void onQuit();
+        bool updateScoreboard();
 
         Controller* ctl;
         GameArea gameArea;
-        std::vector<PlayerInfoItem> playerInfoItems;
+        Gtk::Box panel;
+        Gtk::Label scoreboardTitle;
+        Gtk::Box scoreboard;
+        std::vector<std::unique_ptr<PlayerInfoItem>> playerInfoItems;
         Gtk::Label controlsHint;
         Gtk::Button quitBtn;
         sigc::signal<void> quit_s;

@@ -39,10 +39,6 @@ namespace TankTrouble
         const static int ROTATING_STEP = 3;
 
     private:
-        void recalculate();
-
-        util::Vec topLeft, topRight,
-        bottomLeft, bottomRight;
         int remainBullets;
     };
 }

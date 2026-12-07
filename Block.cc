@@ -80,8 +80,7 @@ namespace TankTrouble
     void Block::draw(const Cairo::RefPtr<Cairo::Context>& cr)
     {
         cr->save();
-        GameArea::drawRect(cr, BLACK, tl, tr, bl, br);
-        cr->set_line_width(1.0);
+        GameArea::drawRect(cr, {0.35, 0.52, 0.55}, tl, tr, bl, br);
         cr->restore();
     }
 
