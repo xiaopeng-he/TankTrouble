@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=TankTrouble
+Comment=Tank maze battles and target practice
+Comment[zh_CN]=坦克迷宫对战与射击练习
+Exec=TankTrouble
+Icon=applications-games
+Terminal=false
+Categories=Game;ArcadeGame;

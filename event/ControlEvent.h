@@ -4,6 +4,7 @@
 
 #ifndef TANK_TROUBLE_CONTROL_EVENT_H
 #define TANK_TROUBLE_CONTROL_EVENT_H
+#include <cstdint>
 #include "reactor/Event.h"
 
 namespace TankTrouble

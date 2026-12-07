@@ -8,6 +8,7 @@
 #include "defs.h"
 #include <cairomm/context.h>
 #include <vector>
+#include <cstdint>
 #include <cfloat>
 
 #define MOVING_STATIONARY 1

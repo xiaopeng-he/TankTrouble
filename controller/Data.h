@@ -4,6 +4,7 @@
 
 #ifndef TANK_TROUBLE_DATA_H
 #define TANK_TROUBLE_DATA_H
+#include <cstdint>
 #include <string>
 #include <vector>
 

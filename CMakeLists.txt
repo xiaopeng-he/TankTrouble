@@ -1,8 +1,10 @@
-cmake_minimum_required(VERSION 3.8)
+cmake_minimum_required(VERSION 3.19)
 project(TankTrouble)
 
 set(CMAKE_CXX_STANDARD 17)
-set(CMAKE_BUILD_TYPE Debug)
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+    set(CMAKE_BUILD_TYPE Debug CACHE STRING "Build type" FORCE)
+endif()
 set(TANK_TROUBLE_SRC main.cc
         Tank.cc
         Shell.cc
@@ -31,15 +33,38 @@ set(TANK_TROUBLE_SRC main.cc
         view/component/PlayerInfoItem.cc
         Window.cc)
 
-find_package(PkgConfig)
-pkg_check_modules(GTKMM gtkmm-3.0)
+find_package(PkgConfig REQUIRED)
+find_package(Threads REQUIRED)
+pkg_check_modules(GTKMM REQUIRED IMPORTED_TARGET gtkmm-3.0)
+add_subdirectory(ev EXCLUDE_FROM_ALL)
 
-set(EV_INCLUDE_DIRS ${CMAKE_CURRENT_SOURCE_DIR}/ev/ev)
-set(EV_LIBRARY_DIRS ${CMAKE_BINARY_DIR}/ev/ev/reactor ${CMAKE_BINARY_DIR}/ev/ev/net)
-add_subdirectory(ev)
-
-include_directories(${GTKMM_INCLUDE_DIRS} ${EV_INCLUDE_DIRS} .)
-link_directories(${GTKMM_LIBRARY_DIRS} ${EV_LIBRARY_DIRS})
-link_libraries(${GTKMM_LIBRARIES} reactor net pthread)
+# The pinned ev revision relies on indirect includes for std::find and uint16_t.
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(reactor PRIVATE -includealgorithm -includecstdint)
+    target_compile_options(net PRIVATE -includealgorithm -includecstdint)
+endif()
 
 add_executable(TankTrouble ${TANK_TROUBLE_SRC})
+target_include_directories(TankTrouble PRIVATE . ev/ev)
+target_link_libraries(TankTrouble PRIVATE PkgConfig::GTKMM net reactor Threads::Threads)
+
+include(GNUInstallDirs)
+install(TARGETS TankTrouble RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+install(FILES packaging/io.github.xiaopeng_he.TankTrouble.desktop
+        DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
+install(FILES LICENSE DESTINATION ${CMAKE_INSTALL_DATADIR}/doc/tanktrouble RENAME copyright)
+
+set(CPACK_GENERATOR DEB)
+set(CPACK_PACKAGE_NAME "tanktrouble")
+set(CPACK_PACKAGE_VERSION "0.1.0")
+set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "GTK tank maze battles and target practice")
+set(CPACK_PACKAGE_HOMEPAGE_URL "https://github.com/xiaopeng-he/TankTrouble")
+set(CPACK_DEBIAN_FILE_NAME DEB-DEFAULT)
+set(CPACK_DEBIAN_PACKAGE_VERSION "0.1.0~preview1")
+set(CPACK_DEBIAN_PACKAGE_MAINTAINER "TankTrouble contributors")
+set(CPACK_DEBIAN_PACKAGE_SECTION games)
+set(CPACK_DEBIAN_PACKAGE_DEPENDS "libgtkmm-3.0-1t64, libc6 (>= 2.41), libstdc++6 (>= 14)")
+set(CPACK_DEBIAN_PACKAGE_RECOMMENDS "fonts-noto-cjk")
+set(CPACK_STRIP_FILES ON)
+set(CPACK_PRE_BUILD_SCRIPTS "${CMAKE_CURRENT_SOURCE_DIR}/packaging/NormalizeDirectories.cmake")
+include(CPack)
