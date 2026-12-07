@@ -67,9 +67,7 @@ namespace TankTrouble
         cr->rectangle(0, 0, GAME_VIEW_WIDTH, GAME_VIEW_HEIGHT);
         cr->clip();
         drawFloor(cr);
-        Controller::BlockList* blocks = ctl->getBlocks();
-        for(auto& block: *blocks)
-            block.second.draw(cr);
+        ctl->drawBlocks(cr);
 
         Controller::ObjectListPtr snapshot = ctl->getObjects();
         if(localTankId != 0)

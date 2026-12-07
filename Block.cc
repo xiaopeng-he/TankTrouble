@@ -77,7 +77,7 @@ namespace TankTrouble
         }
     }
 
-    void Block::draw(const Cairo::RefPtr<Cairo::Context>& cr)
+    void Block::draw(const Cairo::RefPtr<Cairo::Context>& cr) const
     {
         cr->save();
         GameArea::drawRect(cr, {0.35, 0.52, 0.55}, tl, tr, bl, br);

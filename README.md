@@ -9,7 +9,7 @@
 在 Debian 13 amd64 上，下载试玩包后可用 APT 安装。安装完成后，从应用菜单启动 **TankTrouble**。
 
 ```bash
-sudo apt install ./tanktrouble_0.1.0~preview1_amd64.deb
+sudo apt install ./tanktrouble_0.1.0~preview2_amd64.deb
 ```
 
 射击练习和单人游戏可以直接游玩。多人对战需要可访问的 TankTroubleServer。

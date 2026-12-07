@@ -33,7 +33,7 @@ namespace TankTrouble
         virtual void start() = 0;
         ObjectListPtr getObjects();
         void dispatchEvent(ev::Event* event);
-        BlockList* getBlocks();
+        void drawBlocks(const Cairo::RefPtr<Cairo::Context>& cr);
         std::vector<PlayerInfo> getPlaysInfo();
         int getLocalTankId();
         virtual std::optional<int> getLocalAmmo();

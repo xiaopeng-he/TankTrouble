@@ -18,10 +18,11 @@ namespace TankTrouble
 
     void Controller::dispatchEvent(ev::Event* event) {controlLoop->dispatchEvent(event);}
 
-    Controller::BlockList* Controller::getBlocks()
+    void Controller::drawBlocks(const Cairo::RefPtr<Cairo::Context>& cr)
     {
-        std::lock_guard<std::mutex> lg(blocksMu);
-        return &blocks;
+        std::lock_guard<std::mutex> lock(blocksMu);
+        for(const auto& entry : blocks)
+            entry.second.draw(cr);
     }
 
     std::vector<PlayerInfo> Controller::getPlaysInfo()

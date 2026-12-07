@@ -526,9 +526,8 @@ namespace TankTrouble
         Object::PosInfo tryPos = smith;
         double distance = util::distanceOfTwoPoints(smith.pos, enemy.pos);
         double angle = util::vector2Angle(enemy.pos - smith.pos);
-        LocalController::BlockList* blocks = ctl->getBlocks();
         bool directShoot = true;
-        for(const auto& block: *blocks)
+        for(const auto& block: ctl->blocks)
         {
             if(util::distanceOfTwoPoints(block.second.start(), smith.pos) > distance &&
                     util::distanceOfTwoPoints(block.second.end(), smith.pos) > distance)

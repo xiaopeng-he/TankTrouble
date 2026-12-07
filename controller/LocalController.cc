@@ -78,7 +78,6 @@ namespace TankTrouble
     {
         globalSteps = 0;
         objects.clear();
-        blocks.clear();
         deletedObjs.clear();
         for(int i = 0; i < HORIZON_GRID_NUMBER; i++)
             for(int j = 0; j < VERTICAL_GRID_NUMBER; j++)
@@ -427,6 +426,7 @@ namespace TankTrouble
         maze.generate();
         auto blockPositions = maze.getBlockPositions();
         std::lock_guard<std::mutex> lg(blocksMu);
+        blocks.clear();
         for(const auto& b: blockPositions)
         {
             Block block(util::Id::getBlockId(), b.first, b.second);
