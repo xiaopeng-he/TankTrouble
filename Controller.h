@@ -43,12 +43,20 @@ namespace TankTrouble
         typedef std::unordered_map<int, ObjectPtr> ObjectList;
         typedef std::shared_ptr<ObjectList> ObjectListPtr;
 
+        struct ArenaFrame
+        {
+            ObjectListPtr objects;
+            uint64_t generation;
+            bool knockoutTrackingReady;
+        };
+
         typedef std::unordered_map<int, Block> BlockList;
 
         Controller();
 
         virtual void start() = 0;
         ObjectListPtr getObjects();
+        ArenaFrame getArenaFrame();
         void dispatchEvent(ev::Event* event);
         void drawBlocks(const Cairo::RefPtr<Cairo::Context>& cr);
         std::vector<PlayerInfo> getPlaysInfo();
@@ -65,6 +73,8 @@ namespace TankTrouble
 
     protected:
         ObjectListPtr snapshot;
+        uint64_t arenaGeneration = 0;
+        bool knockoutTrackingReady = true;
 
         BlockList blocks;
         std::mutex blocksMu;

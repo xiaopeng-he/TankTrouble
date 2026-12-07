@@ -75,6 +75,7 @@ namespace TankTrouble
 
             const auto frozen = game.getObjects();
             game.applyPause(true);
+            const auto completedArena = game.getArenaFrame().generation;
             tick(game, 130);
             game.applyPause(false);
             expect(game.getObjects() == frozen, "paused result countdown advanced");
@@ -84,7 +85,9 @@ namespace TankTrouble
             send(game, ControlEvent::Fire, Seat::One);
             tick(game, 99);
             expect(game.getObjects() == frozen, "the result frame changed before the next round");
+            expect(game.getArenaFrame().generation == completedArena, "intermission changed the arena early");
             tick(game);
+            expect(game.getArenaFrame().generation != completedArena, "respawns must start a fresh arena");
             const auto next = game.getLocalDuelStatus().value();
             const auto respawn = game.getObjects();
             expect(next.result == Result::Playing && next.ammo[0] == 5 && next.ammo[1] == 5 &&

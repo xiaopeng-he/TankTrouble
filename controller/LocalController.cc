@@ -319,7 +319,8 @@ namespace TankTrouble
     {
         if(paused)
             return;
-        if(roundRestartTicks > 0)
+        const bool restarting = roundRestartTicks > 0;
+        if(restarting)
         {
             if(--roundRestartTicks > 0)
                 return;
@@ -397,10 +398,10 @@ namespace TankTrouble
             }
             roundRestartTicks = RoundRestartTicks;
         }
-        publishSnapshot();
+        publishSnapshot(restarting);
     }
 
-    void LocalController::publishSnapshot()
+    void LocalController::publishSnapshot(bool newRound)
     {
         std::optional<LocalDuelStatus> duel;
         if(mode == SoloMode::Duel)
@@ -423,6 +424,8 @@ namespace TankTrouble
                 status.result = LocalDuelStatus::Result::PlayerOneWins;
         }
         std::lock_guard<std::mutex> lg(mu);
+        if(newRound)
+            ++arenaGeneration;
         publishedDuelStatus = duel;
         if(!snapshot.unique())
             snapshot.reset(new ObjectList);

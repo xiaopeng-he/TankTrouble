@@ -28,6 +28,7 @@ set(TANK_TROUBLE_SRC Tank.cc
         view/GameLobby.cc
         view/GameView.cc
         view/component/GameArea.cc
+        view/component/KnockoutEffects.cc
         view/component/RoomItem.cc
         view/component/PlayerInfoItem.cc
         Window.cc)
@@ -61,6 +62,9 @@ if(BUILD_TESTING)
     add_executable(local_duel_test tests/local_duel.cc)
     target_link_libraries(local_duel_test PRIVATE tanktrouble_game)
     add_test(NAME local_duel COMMAND local_duel_test)
+    add_executable(knockout_effects_test tests/knockout_effects.cc)
+    target_link_libraries(knockout_effects_test PRIVATE tanktrouble_game)
+    add_test(NAME knockout_effects COMMAND knockout_effects_test)
 endif()
 
 include(GNUInstallDirs)
@@ -75,7 +79,7 @@ set(CPACK_PACKAGE_VERSION "0.1.0")
 set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "GTK tank maze battles and target practice")
 set(CPACK_PACKAGE_HOMEPAGE_URL "https://github.com/xiaopeng-he/TankTrouble")
 set(CPACK_DEBIAN_FILE_NAME DEB-DEFAULT)
-set(CPACK_DEBIAN_PACKAGE_VERSION "0.1.0~preview6")
+set(CPACK_DEBIAN_PACKAGE_VERSION "0.1.0~preview7")
 set(CPACK_DEBIAN_PACKAGE_MAINTAINER "TankTrouble contributors")
 set(CPACK_DEBIAN_PACKAGE_SECTION games)
 set(CPACK_DEBIAN_PACKAGE_DEPENDS "libgtkmm-3.0-1t64, libc6 (>= 2.41), libstdc++6 (>= 14)")
