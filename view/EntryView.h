@@ -10,6 +10,7 @@ namespace TankTrouble
     public:
         EntryView();
         Glib::SignalProxy<void> signal_choose_local();
+        Glib::SignalProxy<void> signal_choose_easy();
         Glib::SignalProxy<void> signal_choose_online();
         Glib::SignalProxy<void> signal_choose_practice();
 
@@ -34,6 +35,10 @@ namespace TankTrouble
         ModeButton onlineBtn;
         Gtk::Label controls;
         Gtk::DrawingArea preview;
+        Gtk::Popover difficultyPopover;
+        Gtk::Box difficultyOptions;
+        ModeButton easyBtn;
+        ModeButton standardBtn;
     };
 }
 

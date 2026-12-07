@@ -22,14 +22,20 @@ namespace TankTrouble
     static util::Vec rightBorderCenter(static_cast<double>(GAME_VIEW_WIDTH) - 2 - 1, 
                                        static_cast<double>(GAME_VIEW_HEIGHT) / 2);
 
-    LocalController::LocalController(bool practice):
+    LocalController::LocalController(SoloMode mode):
         Controller(),
+        mode(mode),
         globalSteps(0),
-        smith(practice ? nullptr : std::make_unique<AgentSmith>(this)),
+        smith(mode == SoloMode::Practice ? nullptr : std::make_unique<AgentSmith>(this)),
         danger(0)
     {
         playersInfo[PLAYER_TANK_ID] = PlayerInfo("you", RED);
-        playersInfo[AI_TANK_ID] = PlayerInfo(practice ? "练习靶" : "Agent Smith", GREY);
+        const char* opponent = "Agent Smith";
+        if(mode == SoloMode::Practice)
+            opponent = "练习靶";
+        else if(mode == SoloMode::Easy)
+            opponent = "Agent Smith · 轻松";
+        playersInfo[AI_TANK_ID] = PlayerInfo(opponent, GREY);
         initAll();
     }
 
@@ -96,7 +102,8 @@ namespace TankTrouble
 
         if(smith)
         {
-            loop.runEvery(0.1, [this]() -> void {
+            const bool easy = mode == SoloMode::Easy;
+            loop.runEvery(easy ? 0.45 : 0.1, [this]() -> void {
                 Object::PosInfo smithPos;
                 if(!getSmithPosition(smithPos)) return;
                 AgentSmith::PredictingShellList shells = smith->getIncomingShells(smithPos);
@@ -104,7 +111,7 @@ namespace TankTrouble
                 smith->getDodgeStrategy(smithPos, globalSteps);
             });
 
-            loop.runEvery(0.8, [this] () -> void {
+            loop.runEvery(easy ? 1.6 : 0.8, [this] () -> void {
                 Object::PosInfo smithPos, myPos;
                 if(!getSmithPosition(smithPos) || !getMyPosition(myPos)) return;
                 smith->attack(smithPos, myPos, globalSteps);
@@ -184,7 +191,7 @@ namespace TankTrouble
         std::unique_ptr<Object> shell(tank->makeShell());
         objects[shell->id()] = std::move(shell);
 
-        if(!smith || objects.find(AI_TANK_ID) == objects.end()) return;
+        if(!smith || mode == SoloMode::Easy || objects.find(AI_TANK_ID) == objects.end()) return;
         Tank* smithTank = dynamic_cast<Tank*>(objects[AI_TANK_ID].get());
         AgentSmith::PredictingShellList shells = smith->getIncomingShells(smithTank->getCurrentPosition());
         smith->ballisticsPredict(shells, globalSteps);

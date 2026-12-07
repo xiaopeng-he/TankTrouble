@@ -33,9 +33,11 @@ namespace TankTrouble
 {
     class AgentSmith;
 
+    enum class SoloMode { Practice, Easy, Standard };
+
     class LocalController : public Controller {
     public:
-        explicit LocalController(bool practice = false);
+        explicit LocalController(SoloMode mode = SoloMode::Standard);
         ~LocalController() override;
         void start() override;
 
@@ -68,6 +70,7 @@ namespace TankTrouble
         bool getSmithPosition(Object::PosInfo& pos);
         bool getMyPosition(Object::PosInfo& pos);
 
+        const SoloMode mode;
         Maze maze;
         std::vector<int> deletedObjs;
         ObjectList objects;
