@@ -141,7 +141,7 @@ namespace TankTrouble
             return true;
         }
         if(gameView->isPaused())
-            return false;
+            return keyval == GDK_KEY_space;
 
         for(auto& key : movementKeys)
         {
