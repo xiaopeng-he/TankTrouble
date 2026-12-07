@@ -23,6 +23,7 @@ namespace TankTrouble
     private:
         void onQuit();
         bool updateScoreboard();
+        void updateAmmo();
         void showScoreNotice(const PlayerInfo& player, uint32_t points);
         bool hideScoreNotice();
 
@@ -37,6 +38,9 @@ namespace TankTrouble
         Gtk::Box scoreboard;
         std::vector<std::unique_ptr<PlayerInfoItem>> playerInfoItems;
         std::vector<PlayerInfo> previousPlayers;
+        Gtk::Box ammoPanel;
+        Gtk::Label ammoLabel;
+        Gtk::LevelBar ammoGauge;
         Gtk::Label controlsHint;
         Gtk::Button pauseBtn;
         Gtk::Box pauseCard;

@@ -34,6 +34,7 @@ namespace TankTrouble
         void getRemainShell();
         ~Tank() override = default;
 
+        static constexpr int MaxAmmo = 5;
         const static int TANK_WIDTH = 20;
         const static int TANK_HEIGHT = 28;
         const static int ROTATING_STEP = 3;
