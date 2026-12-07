@@ -7,7 +7,7 @@
 namespace TankTrouble
 {
     PlayerInfoItem::PlayerInfoItem():
-        Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, 8), color(RED)
+        Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, 8), color(RED), localMarker("你")
     {
         get_style_context()->add_class("scoreboard-row");
         colorSwatch.set_size_request(14, 22);
@@ -15,11 +15,15 @@ namespace TankTrouble
         nicknameLabel.set_xalign(0.0);
         nicknameLabel.set_ellipsize(Pango::ELLIPSIZE_END);
         nicknameLabel.set_max_width_chars(12);
+        localMarker.get_style_context()->add_class("you-marker");
+        localMarker.set_no_show_all(true);
+        localMarker.set_valign(Gtk::ALIGN_CENTER);
         scoreLabel.set_xalign(1.0);
         scoreLabel.get_style_context()->add_class("player-score");
 
         pack_start(colorSwatch, Gtk::PACK_SHRINK);
         pack_start(nicknameLabel, Gtk::PACK_EXPAND_WIDGET);
+        pack_start(localMarker, Gtk::PACK_SHRINK);
         pack_start(scoreLabel, Gtk::PACK_SHRINK);
     }
 
@@ -34,6 +38,15 @@ namespace TankTrouble
         {
             nicknameLabel.set_text(player.nickname_);
             nicknameLabel.set_tooltip_text(player.nickname_);
+        }
+        if(localMarker.get_visible() != player.isLocalPlayer_)
+        {
+            localMarker.set_visible(player.isLocalPlayer_);
+            auto style = get_style_context();
+            if(player.isLocalPlayer_)
+                style->add_class("local-player");
+            else
+                style->remove_class("local-player");
         }
         const auto score = std::to_string(player.score_);
         if(scoreLabel.get_text() != score)

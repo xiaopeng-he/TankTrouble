@@ -24,6 +24,7 @@ namespace TankTrouble
         Gtk::DrawingArea colorSwatch;
         Gtk::Label nicknameLabel;
         Gtk::Label scoreLabel;
+        Gtk::Label localMarker;
     };
 }
 

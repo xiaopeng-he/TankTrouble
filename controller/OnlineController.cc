@@ -257,12 +257,17 @@ namespace TankTrouble
     void OnlineController::onGameOn(const TcpConnectionPtr& conn, Message message, ev::Timestamp)
     {
         auto players = message.getArray<StructField<uint8_t, std::string>>("players_info");
+        const auto localNickname = getUserInfo().nickname_;
         std::lock_guard<std::mutex> lg(playersInfoMu);
+        playersInfo.clear();
+        localTankId = 0;
         for(int i = 0; i < players.length(); i++)
         {
             auto playerId = players.get(i).get<uint8_t>("player_id");
             auto playerNickname = players.get(i).get<std::string>("player_nickname");
             playersInfo[playerId] = PlayerInfo(playerNickname, colorMap[playerId]);
+            if(playerNickname == localNickname)
+                localTankId = playerId;
         }
         interface->notifyGameOn();
     }

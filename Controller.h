@@ -34,6 +34,7 @@ namespace TankTrouble
         void dispatchEvent(ev::Event* event);
         BlockList* getBlocks();
         std::vector<PlayerInfo> getPlaysInfo();
+        int getLocalTankId();
         virtual void quitGame() {}
 
         virtual ~Controller();
@@ -46,6 +47,7 @@ namespace TankTrouble
 
         std::mutex playersInfoMu;
         std::map<int, PlayerInfo> playersInfo;
+        int localTankId = 0;
 
         std::mutex mu;
         std::condition_variable cv;
