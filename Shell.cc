@@ -18,7 +18,10 @@ namespace TankTrouble
     void Shell::draw(const Cairo::RefPtr<Cairo::Context>& cr)
     {
         cr->save();
-        cr->set_source_rgb(color[0], color[1], color[2]);
+        cr->set_source_rgba(1.0, 0.72, 0.28, 0.35);
+        cr->arc(posInfo.pos.x(), posInfo.pos.y(), RADIUS + 2, 0.0, 2 * M_PI);
+        cr->fill();
+        cr->set_source_rgb(1.0, 0.86, 0.53);
         cr->arc(posInfo.pos.x(), posInfo.pos.y(), RADIUS, 0.0, 2 * M_PI);
         cr->fill();
         cr->restore();

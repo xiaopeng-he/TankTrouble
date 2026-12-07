@@ -15,40 +15,38 @@ namespace TankTrouble
                 10);
     }
 
-    static void drawOutline(const Cairo::RefPtr<Cairo::Context>& cr)
+    static void drawFloor(const Cairo::RefPtr<Cairo::Context>& cr)
     {
-        GameArea::drawRect(cr, BLACK, util::Vec(0, 0), util::Vec(4, 0),
-                           util::Vec(0, GAME_VIEW_HEIGHT), util::Vec(4, GAME_VIEW_HEIGHT));
+        cr->set_source_rgb(0.055, 0.105, 0.14);
+        cr->rectangle(0, 0, GAME_VIEW_WIDTH, GAME_VIEW_HEIGHT);
+        cr->fill();
 
-        GameArea::drawRect(cr, BLACK, util::Vec(GAME_VIEW_WIDTH - 4, 0), util::Vec(GAME_VIEW_WIDTH, 0),
-                           util::Vec(GAME_VIEW_WIDTH - 4, GAME_VIEW_HEIGHT), util::Vec(GAME_VIEW_WIDTH, GAME_VIEW_HEIGHT));
-
-        GameArea::drawRect(cr, BLACK, util::Vec(0, 0), util::Vec(GAME_VIEW_WIDTH, 0),
-                           util::Vec(0, 4), util::Vec(GAME_VIEW_WIDTH - 1, 4));
-
-        GameArea::drawRect(cr, BLACK, util::Vec(0, GAME_VIEW_HEIGHT - 4), util::Vec(GAME_VIEW_WIDTH, GAME_VIEW_HEIGHT - 4),
-                           util::Vec(0, GAME_VIEW_HEIGHT), util::Vec(GAME_VIEW_WIDTH, GAME_VIEW_HEIGHT));
-    }
-
-    //test
-    void drawAStarGrid(const Cairo::RefPtr<Cairo::Context>& cr)
-    {
-        for(int i = 0; i < VERTICAL_A_STAR_GRID_NUMBER - 1; i++)
+        cr->set_source_rgb(0.09, 0.16, 0.19);
+        cr->set_line_width(1.0);
+        for(int x = GRID_SIZE; x < GAME_VIEW_WIDTH; x += GRID_SIZE)
         {
-            cr->move_to(0, (i + 1) * A_STAR_GRID_SIZE);
-            cr->line_to(GAME_VIEW_WIDTH - 1, (i + 1) * A_STAR_GRID_SIZE);
+            cr->move_to(x + 0.5, 0);
+            cr->line_to(x + 0.5, GAME_VIEW_HEIGHT);
         }
-        for(int i = 0; i < HORIZON_A_STAR_GRID_NUMBER - 1; i++)
+        for(int y = GRID_SIZE; y < GAME_VIEW_HEIGHT; y += GRID_SIZE)
         {
-            cr->move_to((i + 1) * A_STAR_GRID_SIZE, 0);
-            cr->line_to((i + 1) * A_STAR_GRID_SIZE, GAME_VIEW_HEIGHT - 1);
+            cr->move_to(0, y + 0.5);
+            cr->line_to(GAME_VIEW_WIDTH, y + 0.5);
         }
+        cr->stroke();
+
+        cr->set_source_rgb(0.35, 0.52, 0.55);
+        cr->set_line_width(4.0);
+        cr->rectangle(2, 2, GAME_VIEW_WIDTH - 4, GAME_VIEW_HEIGHT - 4);
         cr->stroke();
     }
 
     bool GameArea::on_draw(const Cairo::RefPtr<Cairo::Context>& cr)
     {
-        drawOutline(cr);
+        cr->save();
+        cr->rectangle(0, 0, GAME_VIEW_WIDTH, GAME_VIEW_HEIGHT);
+        cr->clip();
+        drawFloor(cr);
         Controller::BlockList* blocks = ctl->getBlocks();
         for(auto& block: *blocks)
             block.second.draw(cr);
@@ -56,6 +54,7 @@ namespace TankTrouble
         Controller::ObjectListPtr snapshot = ctl->getObjects();
         for(auto &entry: *snapshot)
             entry.second->draw(cr);
+        cr->restore();
 
         return true;
     }

@@ -16,6 +16,10 @@ namespace TankTrouble
     {
         getUserInfo();
         roomList.set_orientation(Gtk::ORIENTATION_VERTICAL);
+        roomScroll.set_policy(Gtk::POLICY_NEVER, Gtk::POLICY_AUTOMATIC);
+        roomScroll.set_size_request(WINDOW_WIDTH - 32, WINDOW_HEIGHT - 120);
+        roomScroll.add(roomList);
+        put(roomScroll, 16, 60);
         newRoomEntry.set_max_length(50);
         put(newRoomEntry, 300, 20);
         newRoomBtn.set_label("新建房间");
@@ -42,17 +46,17 @@ namespace TankTrouble
     void GameLobby::getUserInfo()
     {
         OnlineUser userInfo = ctl->getUserInfo();
-        char text[100] = {0};
-        sprintf(text, "昵称: %s       历史分数 %u",
-                userInfo.nickname_.c_str(), userInfo.score_);
+        const auto text = "昵称: " + userInfo.nickname_ + "  历史分数: " + std::to_string(userInfo.score_);
         userInfoLabel.set_text(text);
+        userInfoLabel.set_tooltip_text(text);
+        userInfoLabel.set_ellipsize(Pango::ELLIPSIZE_END);
+        userInfoLabel.set_max_width_chars(28);
         put(userInfoLabel, 30, 25);
     }
 
     void GameLobby::getRoomInfo()
     {
         roomInfos = std::move(ctl->getRoomInfos(&joinedRoomId));
-        remove(roomList);
         for(auto& item: roomItems)
             roomList.remove(*item);
         roomItems.clear();
@@ -69,11 +73,10 @@ namespace TankTrouble
         {
             item->signal_join_clicked().
                     connect(sigc::mem_fun(*this, &GameLobby::onJoinRoom));
-            roomList.pack_start(*item, Gtk::PACK_EXPAND_WIDGET, 20);
+            roomList.pack_start(*item, Gtk::PACK_SHRINK, 6);
         }
 
-        put(roomList, 0, 50);
-        show_all_children();
+        roomList.show_all_children();
     }
 
     void GameLobby::onCreateRoom()
