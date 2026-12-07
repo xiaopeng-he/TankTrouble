@@ -9,7 +9,7 @@
 在 Debian 13 amd64 上，下载试玩包后可用 APT 安装。安装完成后，从应用菜单启动 **TankTrouble**。
 
 ```bash
-sudo apt install ./tanktrouble_0.1.0~preview7_amd64.deb
+sudo apt install ./tanktrouble_0.1.0~preview8_amd64.deb
 ```
 
 射击练习、单人游戏和同屏双人都可以离线游玩。联网对战需要可访问的 TankTroubleServer。
@@ -62,6 +62,8 @@ cpack --config build/CPackConfig.cmake -G DEB -B build/packages
 
 
 多人模式支持在登录界面填写服务器 IPv4 地址和 TCP 端口。服务端还需开放 TCP 端口加一的 UDP 端口。客户端完成 TCP 登录和 UDP 握手后进入大厅。
+
+如果服务器关闭连接，客户端会返回登录页，并保留昵称、地址和端口。服务器恢复后，按回车或点击「重新连接」即可重新进入大厅，再选择房间。
 
 多人对战中，提前出局可以观战，侧栏显示还剩几辆坦克。回合结束后所有玩家会在新地图重新出战。大厅显示你的累计得分，房间比分单独计算。
 

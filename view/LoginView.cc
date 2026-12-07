@@ -96,6 +96,8 @@ namespace TankTrouble
         nicknameEntry.set_sensitive(!connecting);
         endpoint.set_sensitive(!connecting);
         loginBtn.set_sensitive(!connecting);
+        if(!connecting)
+            loginBtn.set_label("登录");
         status.get_style_context()->remove_class("login-error");
         status.set_text(connecting ? "正在连接服务器…" : "");
         backBtn.set_label(connecting ? "取消" : "返回");
@@ -105,6 +107,14 @@ namespace TankTrouble
     {
         status.get_style_context()->add_class("login-error");
         status.set_text(message);
+    }
+
+    void LoginView::offerReconnect(const Glib::ustring& message)
+    {
+        setConnecting(false);
+        showError(message);
+        loginBtn.set_label("重新连接");
+        loginBtn.grab_focus();
     }
 
     void LoginView::login()
