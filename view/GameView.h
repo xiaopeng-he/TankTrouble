@@ -23,8 +23,11 @@ namespace TankTrouble
     private:
         void onQuit();
         bool updateScoreboard();
+        void updatePractice(PracticeStage stage, const std::vector<PlayerInfo>& players);
         void updateAmmo();
+        void updateControlsHint();
         void showScoreNotice(const PlayerInfo& player, uint32_t points);
+        void showNotice(const std::string& text, bool ownScore, unsigned int duration);
         bool hideScoreNotice();
 
         Controller* ctl;
@@ -34,6 +37,13 @@ namespace TankTrouble
         Gtk::Label scoreNoticeLabel;
         sigc::connection scoreNoticeTimeout;
         Gtk::Box panel;
+        Gtk::Box practicePanel;
+        Gtk::Label practiceProgress;
+        Gtk::Label practiceTitle;
+        Gtk::Label practiceHint;
+        Gtk::Label practiceHits;
+        std::optional<PracticeStage> displayedStage;
+        bool practiceTankWasAlive = false;
         Gtk::Label scoreboardTitle;
         Gtk::Box scoreboard;
         std::vector<std::unique_ptr<PlayerInfoItem>> playerInfoItems;

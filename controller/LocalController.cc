@@ -5,6 +5,7 @@
 #include "defs.h"
 #include "Data.h"
 #include "LocalController.h"
+#include "PracticeLayout.h"
 #include "util/Math.h"
 #include "util/Id.h"
 #include "event/ControlEvent.h"
@@ -17,6 +18,41 @@ namespace TankTrouble
 {
     constexpr double SimulationStepSeconds = 0.01;
     constexpr int RoundRestartTicks = static_cast<int>(1.0 / SimulationStepSeconds);
+
+    namespace
+    {
+        const util::Vec bankWallStart(300, 120);
+        const util::Vec bankWallEnd(360, 120);
+
+        using WallPositions = std::vector<std::pair<util::Vec, util::Vec>>;
+
+        WallPositions practiceWalls(PracticeStage stage)
+        {
+            if(stage == PracticeStage::Ricochet)
+                return {{bankWallStart, bankWallEnd}, {util::Vec(300, 180), util::Vec(300, 240)}};
+
+            WallPositions walls;
+            for(int x = 180; x < 420; x += static_cast<int>(GRID_SIZE))
+                for(int y : {180, 240})
+                    walls.emplace_back(util::Vec(x, y), util::Vec(x + GRID_SIZE, y));
+            return walls;
+        }
+    }
+
+    std::optional<PracticeLayout> practiceLayout(PracticeStage stage)
+    {
+        if(stage == PracticeStage::Direct)
+            return PracticeLayout{{util::Vec(210, 210), 0}, {util::Vec(390, 210), 180}, std::nullopt};
+        if(stage == PracticeStage::Ricochet)
+        {
+            const util::Vec player(258, 190);
+            const double contactY = bankWallStart.y() + Block::BLOCK_WIDTH / 2.0 + Shell::RADIUS;
+            const double rise = player.y() - contactY;
+            return PracticeLayout{{player, 0}, {util::Vec(player.x() + 2 * rise, player.y()), 180},
+                                  util::Vec(player.x() + rise, contactY)};
+        }
+        return std::nullopt;
+    }
 
     static util::Vec topBorderCenter(static_cast<double>(GAME_VIEW_WIDTH) / 2, 2.0);
     static util::Vec leftBorderCenter(2.0, static_cast<double>(GAME_VIEW_HEIGHT) / 2);
@@ -74,8 +110,22 @@ namespace TankTrouble
         });
     }
 
+    std::optional<PracticeStage> LocalController::getPracticeStage() const
+    {
+        if(mode == SoloMode::Practice)
+            return practiceStage.load();
+        return std::nullopt;
+    }
+
     void LocalController::restartRound()
     {
+        if(mode == SoloMode::Practice)
+        {
+            std::lock_guard<std::mutex> lock(playersInfoMu);
+            const auto hits = playersInfo.at(PLAYER_TANK_ID).score_;
+            practiceStage = hits == 0 ? PracticeStage::Direct :
+                            hits == 1 ? PracticeStage::Ricochet : PracticeStage::Free;
+        }
         globalSteps = 0;
         objects.clear();
         deletedObjs.clear();
@@ -96,7 +146,9 @@ namespace TankTrouble
     void LocalController::initAll()
     {
         initBlocks();
-        std::vector<Object::PosInfo> pos = getRandomPositions(2);
+        const auto layout = mode == SoloMode::Practice ? practiceLayout(practiceStage) : std::nullopt;
+        std::vector<Object::PosInfo> pos = layout ?
+                std::vector<Object::PosInfo>{layout->player, layout->target} : getRandomPositions(2);
         std::unique_ptr<Object> tank(new Tank(util::Id::getTankId(), pos[0].pos, pos[0].angle, RED));
         objects[tank->id()] = std::move(tank);
         std::unique_ptr<Object> smithTank(new Tank(util::Id::getTankId(), pos[1].pos, pos[1].angle, GREY));
@@ -272,8 +324,17 @@ namespace TankTrouble
                 {
                     if((id != shell->tankId() || shell->ttl() < Shell::INITIAL_TTL))
                     {
+                        if(mode == SoloMode::Practice && practiceStage == PracticeStage::Ricochet &&
+                           id == AI_TANK_ID && shell->ttl() == Shell::INITIAL_TTL)
+                        {
+                            // A direct shot at this target is a miss. Keep it in play for another try.
+                            deletedObjs.push_back(shell->id());
+                            static_cast<Tank&>(*objects.at(PLAYER_TANK_ID)).getRemainShell();
+                            continue;
+                        }
                         deletedObjs.push_back(id);
                         deletedObjs.push_back(shell->id());
+                        if(mode != SoloMode::Practice || id == AI_TANK_ID)
                         {
                             std::lock_guard<std::mutex> lock(playersInfoMu);
                             const int scorer = id == PLAYER_TANK_ID ? AI_TANK_ID : PLAYER_TANK_ID;
@@ -423,8 +484,14 @@ namespace TankTrouble
 
     void LocalController::initBlocks()
     {
-        maze.generate();
-        auto blockPositions = maze.getBlockPositions();
+        WallPositions blockPositions;
+        if(mode == SoloMode::Practice && practiceStage != PracticeStage::Free)
+            blockPositions = practiceWalls(practiceStage);
+        else
+        {
+            maze.generate();
+            blockPositions = maze.getBlockPositions();
+        }
         std::lock_guard<std::mutex> lg(blocksMu);
         blocks.clear();
         for(const auto& b: blockPositions)

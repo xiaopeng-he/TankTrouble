@@ -145,6 +145,7 @@ namespace TankTrouble
         std::lock_guard<std::mutex> lock(roomsInfoMu);
         joinedRoomId = 0;
         joinState = RoomJoinState::Idle;
+        matchState = MatchState::Waiting;
     }
 
     OnlineUser OnlineController::getUserInfo()
@@ -159,10 +160,10 @@ namespace TankTrouble
         return {roomsInfo, joinedRoomId, joinState};
     }
 
-    bool OnlineController::hasJoinedRoom()
+    bool OnlineController::isMatchReady()
     {
         std::lock_guard<std::mutex> lock(roomsInfoMu);
-        return joinedRoomId != 0;
+        return matchState == MatchState::Ready;
     }
 
     void OnlineController::sendLoginMessage(const TcpConnectionPtr& conn)
@@ -255,7 +256,11 @@ namespace TankTrouble
         uint8_t code = message.getField<Field<uint8_t>>("operation_status").get();
         std::lock_guard<std::mutex> lg(roomsInfoMu);
         if(code == Codec::JOIN_ROOM_SUCCESS)
+        {
             joinedRoomId = roomId;
+            matchState = MatchState::Waiting;
+            localRoomScore = 0;
+        }
         joinState = code == Codec::JOIN_ROOM_SUCCESS ? RoomJoinState::Idle : RoomJoinState::Rejected;
         interface->notifyRoomUpdate();
     }
@@ -263,8 +268,16 @@ namespace TankTrouble
     void OnlineController::onGameOn(const TcpConnectionPtr& conn, Message message, ev::Timestamp)
     {
         {
+            std::lock_guard<std::mutex> lock(roomsInfoMu);
+            if(joinedRoomId == 0)
+                return;
+            matchState = MatchState::LoadingMap;
+        }
+        {
             std::lock_guard<std::mutex> lock(mu);
             localAmmo.reset();
+            roundStatus.reset();
+            snapshot = std::make_shared<ObjectList>();
         }
         auto players = message.getArray<StructField<uint8_t, std::string>>("players_info");
         const auto localNickname = getUserInfo().nickname_;
@@ -277,32 +290,50 @@ namespace TankTrouble
             auto playerNickname = players.get(i).get<std::string>("player_nickname");
             playersInfo[playerId] = PlayerInfo(playerNickname, colorMap[playerId]);
             if(playerNickname == localNickname)
+            {
                 localTankId = playerId;
+                playersInfo[playerId].score_ = localRoomScore;
+            }
         }
-        interface->notifyGameOn();
     }
 
     void OnlineController::onBlocksUpdate(const TcpConnectionPtr& conn, Message message, ev::Timestamp)
     {
         auto blocksData = message.getArray<StructField<uint8_t, uint64_t, uint64_t>>("blocks");
-        std::lock_guard<std::mutex> lg(blocksMu);
-        blocks.clear();
-        for(int i = 0; i < blocksData.length(); i++)
         {
-            bool horizon = (blocksData.get(i).get<uint8_t>("is_horizon") == 1);
-            auto x_ = blocksData.get(i).get<uint64_t>("center_x");
-            auto y_ = blocksData.get(i).get<uint64_t>("center_y");
-            double x, y;
-            memcpy(&x, &x_, sizeof(double));
-            memcpy(&y, &y_, sizeof(double));
-            blocks[i + 1] = Block(horizon, util::Vec(x, y));
+            std::lock_guard<std::mutex> lock(blocksMu);
+            blocks.clear();
+            for(int i = 0; i < blocksData.length(); i++)
+            {
+                bool horizon = (blocksData.get(i).get<uint8_t>("is_horizon") == 1);
+                auto x_ = blocksData.get(i).get<uint64_t>("center_x");
+                auto y_ = blocksData.get(i).get<uint64_t>("center_y");
+                double x, y;
+                memcpy(&x, &x_, sizeof(double));
+                memcpy(&y, &y_, sizeof(double));
+                blocks[i + 1] = Block(horizon, util::Vec(x, y));
+            }
         }
+        // Servers with a starting score broadcast send it before this map.
+        {
+            std::lock_guard<std::mutex> lock(roomsInfoMu);
+            if(matchState != MatchState::LoadingMap)
+                return;
+            matchState = MatchState::Ready;
+        }
+        interface->notifyGameOn();
     }
 
     std::optional<int> OnlineController::getLocalAmmo()
     {
         std::lock_guard<std::mutex> lock(mu);
         return localAmmo;
+    }
+
+    std::optional<OnlineRoundStatus> OnlineController::getOnlineRoundStatus()
+    {
+        std::lock_guard<std::mutex> lock(mu);
+        return roundStatus;
     }
 
     void OnlineController::onObjectsUpdate(Message message, Buffer& tail)
@@ -336,6 +367,8 @@ namespace TankTrouble
             memcpy(&angle, &angle_, sizeof(double));
             (*snapshot)[tankId] = std::make_unique<Tank>(tankId, util::Vec(x, y), angle, colorMap[tankId]);
         }
+        if(localTankId != 0)
+            roundStatus = OnlineRoundStatus{tanks.length(), snapshot->count(localTankId) != 0};
         for(int i = 0; i < shells.length(); i++)
         {
             auto x_ = shells.get(i).get<uint64_t>("x");
@@ -351,13 +384,29 @@ namespace TankTrouble
     void OnlineController::onScoresUpdate(const TcpConnectionPtr& conn, Message message, ev::Timestamp)
     {
         auto scores = message.getArray<StructField<uint8_t, uint32_t>>("scores");
-        std::lock_guard<std::mutex> lg(playersInfoMu);
-        for(int i = 0; i < scores.length(); i++)
+        uint32_t gained = 0;
         {
-            auto playerId = scores.get(i).get<uint8_t>("player_id");
-            auto playerScore = scores.get(i).get<uint32_t>("score");
-            playersInfo[playerId].score_ = playerScore;
+            std::lock_guard<std::mutex> lg(playersInfoMu);
+            for(int i = 0; i < scores.length(); i++)
+            {
+                auto playerId = scores.get(i).get<uint8_t>("player_id");
+                auto playerScore = scores.get(i).get<uint32_t>("score");
+                playersInfo[playerId].score_ = playerScore;
+                if(playerId == localTankId && playerScore > localRoomScore)
+                {
+                    gained = playerScore - localRoomScore;
+                    localRoomScore = playerScore;
+                }
+            }
         }
+        if(gained == 0)
+            return;
+        {
+            std::lock_guard<std::mutex> lock(userInfoMu);
+            userInfo.score_ += gained;
+        }
+        if(!isMatchReady())
+            interface->notifyRoomUpdate();
     }
 
     void OnlineController::onGameOff(const TcpConnectionPtr& conn, Message message, ev::Timestamp)
@@ -365,6 +414,10 @@ namespace TankTrouble
         std::string msg = message.getField<Field<std::string>>("msg").get();
         if(msg != "off")
             return;
+        {
+            std::lock_guard<std::mutex> lock(roomsInfoMu);
+            matchState = MatchState::Waiting;
+        }
         interface->notifyGameOff();
     }
 

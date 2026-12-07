@@ -5,8 +5,7 @@ set(CMAKE_CXX_STANDARD 17)
 if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
     set(CMAKE_BUILD_TYPE Debug CACHE STRING "Build type" FORCE)
 endif()
-set(TANK_TROUBLE_SRC main.cc
-        Tank.cc
+set(TANK_TROUBLE_SRC Tank.cc
         Shell.cc
         Block.cc
         Object.cc
@@ -44,9 +43,19 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(net PRIVATE -includealgorithm -includecstdint)
 endif()
 
-add_executable(TankTrouble ${TANK_TROUBLE_SRC})
-target_include_directories(TankTrouble PRIVATE . ev/ev)
-target_link_libraries(TankTrouble PRIVATE PkgConfig::GTKMM net reactor Threads::Threads)
+add_library(tanktrouble_game STATIC ${TANK_TROUBLE_SRC})
+target_include_directories(tanktrouble_game PUBLIC . ev/ev)
+target_link_libraries(tanktrouble_game PUBLIC PkgConfig::GTKMM net reactor Threads::Threads)
+
+add_executable(TankTrouble main.cc)
+target_link_libraries(TankTrouble PRIVATE tanktrouble_game)
+
+include(CTest)
+if(BUILD_TESTING)
+    add_executable(practice_course_test tests/practice_course.cc)
+    target_link_libraries(practice_course_test PRIVATE tanktrouble_game)
+    add_test(NAME practice_course COMMAND practice_course_test)
+endif()
 
 include(GNUInstallDirs)
 install(TARGETS TankTrouble RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
@@ -60,7 +69,7 @@ set(CPACK_PACKAGE_VERSION "0.1.0")
 set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "GTK tank maze battles and target practice")
 set(CPACK_PACKAGE_HOMEPAGE_URL "https://github.com/xiaopeng-he/TankTrouble")
 set(CPACK_DEBIAN_FILE_NAME DEB-DEFAULT)
-set(CPACK_DEBIAN_PACKAGE_VERSION "0.1.0~preview2")
+set(CPACK_DEBIAN_PACKAGE_VERSION "0.1.0~preview4")
 set(CPACK_DEBIAN_PACKAGE_MAINTAINER "TankTrouble contributors")
 set(CPACK_DEBIAN_PACKAGE_SECTION games)
 set(CPACK_DEBIAN_PACKAGE_DEPENDS "libgtkmm-3.0-1t64, libc6 (>= 2.41), libstdc++6 (>= 14)")

@@ -11,6 +11,8 @@ namespace TankTrouble
 {
     namespace
     {
+        constexpr char drivingHint[] = "↑ ↓ 前进／后退\n← → 左转／右转\n空格键开火";
+
         void addBattleStyles(const Glib::RefPtr<Gdk::Screen>& screen)
         {
             static const bool installed = [&screen] {
@@ -38,6 +40,12 @@ namespace TankTrouble
 .battle-panel .ammo-gauge block.filled { background-color: #8debd9; border-color: #8debd9; }
 .battle-panel .ammo-gauge block.empty { background-color: #2b4650; border-color: #59727a; }
 .battle-panel .controls-hint { color: #bed4d8; font-size: 12px; }
+.battle-panel .round-status { color: #f0c585; font-weight: bold; }
+.practice-card { border-top: 3px solid #e9b56d; padding-top: 8px; }
+.practice-progress { color: #f0c585; font-size: 12px; font-weight: bold; }
+.practice-title { color: #f5faf8; font-size: 22px; font-weight: bold; }
+.practice-hint { color: #d0e1df; font-size: 14px; }
+.practice-hits { color: #95ead5; font-size: 14px; font-weight: bold; }
 .battle-panel button { background-image: none; background-color: #25424b; color: #eef7f5;
                        border: 1px solid #52717a; border-radius: 6px; box-shadow: none; }
 .battle-panel button:hover { background-color: #335863; }
@@ -55,6 +63,7 @@ namespace TankTrouble
             ctl(ctl),
             gameArea(ctl),
             panel(Gtk::ORIENTATION_VERTICAL, 12),
+            practicePanel(Gtk::ORIENTATION_VERTICAL, 6),
             scoreboardTitle("比分"),
             scoreboard(Gtk::ORIENTATION_VERTICAL, 5),
             ammoPanel(Gtk::ORIENTATION_VERTICAL, 5),
@@ -84,8 +93,28 @@ namespace TankTrouble
         panel.get_style_context()->add_class("battle-panel");
         scoreboardTitle.set_xalign(0.0);
         scoreboardTitle.get_style_context()->add_class("scoreboard-title");
-        panel.pack_start(scoreboardTitle, Gtk::PACK_SHRINK);
-        panel.pack_start(scoreboard, Gtk::PACK_EXPAND_WIDGET);
+        if(ctl->getPracticeStage())
+        {
+            practicePanel.get_style_context()->add_class("practice-card");
+            practiceProgress.get_style_context()->add_class("practice-progress");
+            practiceTitle.get_style_context()->add_class("practice-title");
+            practiceHint.get_style_context()->add_class("practice-hint");
+            practiceHits.get_style_context()->add_class("practice-hits");
+            practiceHint.set_line_wrap(true);
+            practiceHint.set_max_width_chars(14);
+            practiceHits.set_margin_top(3);
+            for(auto* label : {&practiceProgress, &practiceTitle, &practiceHint, &practiceHits})
+            {
+                label->set_xalign(0.0);
+                practicePanel.pack_start(*label, Gtk::PACK_SHRINK);
+            }
+            panel.pack_start(practicePanel, Gtk::PACK_EXPAND_WIDGET);
+        }
+        else
+        {
+            panel.pack_start(scoreboardTitle, Gtk::PACK_SHRINK);
+            panel.pack_start(scoreboard, Gtk::PACK_EXPAND_WIDGET);
+        }
 
         ammoPanel.set_no_show_all(true);
         ammoLabel.set_xalign(0.0);
@@ -98,7 +127,7 @@ namespace TankTrouble
         ammoPanel.show_all_children();
         panel.pack_start(ammoPanel, Gtk::PACK_SHRINK);
 
-        controlsHint.set_text("↑ ↓ 前进／后退\n← → 左转／右转\n空格键开火");
+        controlsHint.set_text(drivingHint);
         controlsHint.set_xalign(0.0);
         controlsHint.get_style_context()->add_class("controls-hint");
         panel.pack_start(controlsHint, Gtk::PACK_SHRINK);
@@ -133,6 +162,12 @@ namespace TankTrouble
     bool GameView::updateScoreboard()
     {
         auto players = ctl->getPlaysInfo();
+        if(const auto stage = ctl->getPracticeStage())
+        {
+            updatePractice(*stage, players);
+            updateAmmo();
+            return true;
+        }
         const PlayerInfo* scorer = nullptr;
         uint32_t gainedPoints = 0;
         for(const auto& player: players)
@@ -149,7 +184,6 @@ namespace TankTrouble
         if(scorer)
             showScoreNotice(*scorer, gainedPoints);
 
-
         while(playerInfoItems.size() > players.size())
             playerInfoItems.pop_back();
         for(std::size_t i = 0; i < players.size(); ++i)
@@ -165,12 +199,79 @@ namespace TankTrouble
         }
         previousPlayers = std::move(players);
         updateAmmo();
+        updateControlsHint();
         return true;
+    }
+
+    void GameView::updateControlsHint()
+    {
+        const auto round = ctl->getOnlineRoundStatus();
+        std::string hint = drivingHint;
+        if(round)
+        {
+            if(round->remainingTanks == 0)
+                hint = "本回合平局\n等待下一回合";
+            else if(round->remainingTanks == 1)
+                hint = round->localAlive ? "你赢得本回合\n等待下一回合" : "本回合结束\n等待下一回合";
+            else if(!round->localAlive)
+                hint = "本回合观战\n场上剩余 " + std::to_string(round->remainingTanks) +
+                       " 辆坦克\n下一回合重新出战";
+        }
+        if(controlsHint.get_text() == hint)
+            return;
+        controlsHint.set_text(hint);
+        if(hint == drivingHint)
+            controlsHint.get_style_context()->remove_class("round-status");
+        else
+            controlsHint.get_style_context()->add_class("round-status");
+    }
+
+    void GameView::updatePractice(PracticeStage stage, const std::vector<PlayerInfo>& players)
+    {
+        if(displayedStage != stage)
+        {
+            switch(stage)
+            {
+                case PracticeStage::Direct:
+                    practiceProgress.set_text("射击练习   1 / 2");
+                    practiceTitle.set_text("直线射击");
+                    practiceHint.set_text("炮口已对准靶心。按空格键开火。");
+                    break;
+                case PracticeStage::Ricochet:
+                    practiceProgress.set_text("射击练习   2 / 2");
+                    practiceTitle.set_text("借墙反弹");
+                    practiceHint.set_text("轻按 ← 转向金色折点，按空格键让炮弹反弹击靶。");
+                    break;
+                case PracticeStage::Free:
+                    practiceProgress.set_text("射击练习   已通关");
+                    practiceTitle.set_text("自由练习");
+                    practiceHint.set_text("在随机迷宫里寻找射角。每次命中都会换一张地图。");
+                    break;
+            }
+            displayedStage = stage;
+        }
+        const auto player = std::find_if(players.begin(), players.end(),
+            [](const PlayerInfo& info) {return info.isLocalPlayer_;});
+        if(player == players.end())
+            return;
+        const auto hits = "命中 " + std::to_string(player->score_);
+        if(practiceHits.get_text() != hits)
+        {
+            if(player->score_ > 0)
+                showNotice("命中练习靶  +1", true, 950);
+            practiceHits.set_text(hits);
+        }
     }
 
     void GameView::updateAmmo()
     {
         const auto ammo = ctl->getLocalAmmo();
+        if(displayedStage)
+        {
+            if(practiceTankWasAlive && !ammo)
+                showNotice("击中自己 · 再试一次", false, 950);
+            practiceTankWasAlive = ammo.has_value();
+        }
         ammoPanel.set_visible(ammo.has_value());
         if(!ammo)
             return;
@@ -185,17 +286,22 @@ namespace TankTrouble
 
     void GameView::showScoreNotice(const PlayerInfo& player, uint32_t points)
     {
+        const auto name = player.isLocalPlayer_ ? "你" : player.nickname_;
+        showNotice(name + "得分  +" + std::to_string(points), player.isLocalPlayer_, 1900);
+    }
+
+    void GameView::showNotice(const std::string& text, bool ownScore, unsigned int duration)
+    {
         auto style = scoreNoticeLabel.get_style_context();
-        if(player.isLocalPlayer_)
+        if(ownScore)
             style->add_class("own-score");
         else
             style->remove_class("own-score");
-        const auto name = player.isLocalPlayer_ ? "你" : player.nickname_;
-        scoreNoticeLabel.set_text(name + "得分  +" + std::to_string(points));
+        scoreNoticeLabel.set_text(text);
         scoreNotice.set_reveal_child(true);
         scoreNoticeTimeout.disconnect();
         scoreNoticeTimeout =
-            Glib::signal_timeout().connect(sigc::mem_fun(*this, &GameView::hideScoreNotice), 1900);
+            Glib::signal_timeout().connect(sigc::mem_fun(*this, &GameView::hideScoreNotice), duration);
     }
 
     bool GameView::hideScoreNotice()

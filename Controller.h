@@ -19,6 +19,14 @@
 
 namespace TankTrouble
 {
+    enum class PracticeStage { Direct, Ricochet, Free };
+
+    struct OnlineRoundStatus
+    {
+        std::size_t remainingTanks;
+        bool localAlive;
+    };
+
     class Controller
     {
     public:
@@ -37,6 +45,8 @@ namespace TankTrouble
         std::vector<PlayerInfo> getPlaysInfo();
         int getLocalTankId();
         virtual std::optional<int> getLocalAmmo();
+        virtual std::optional<OnlineRoundStatus> getOnlineRoundStatus() {return std::nullopt;}
+        virtual std::optional<PracticeStage> getPracticeStage() const {return std::nullopt;}
         virtual void quitGame() {}
         virtual bool canPause() const {return false;}
         virtual void setPaused(bool) {}

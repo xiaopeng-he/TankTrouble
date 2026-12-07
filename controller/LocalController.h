@@ -4,6 +4,7 @@
 
 #ifndef TANK_TROUBLE_LOCAL_CONTROLLER_H
 #define TANK_TROUBLE_LOCAL_CONTROLLER_H
+#include <atomic>
 #include <memory>
 #include <vector>
 #include <unordered_map>
@@ -42,6 +43,7 @@ namespace TankTrouble
         void start() override;
         bool canPause() const override {return true;}
         void setPaused(bool pause) override;
+        std::optional<PracticeStage> getPracticeStage() const override;
 
     private:
         void restartRound();
@@ -73,6 +75,7 @@ namespace TankTrouble
         bool getMyPosition(Object::PosInfo& pos);
 
         const SoloMode mode;
+        std::atomic<PracticeStage> practiceStage{PracticeStage::Direct};
         Maze maze;
         std::vector<int> deletedObjs;
         ObjectList objects;
@@ -86,6 +89,7 @@ namespace TankTrouble
         friend class DodgeStrategy;
         friend class ContactStrategy;
         friend class AttackStrategy;
+        friend class PracticeCourseTest;
         std::unique_ptr<AgentSmith> smith;
         int danger;
         std::unique_ptr<DodgeStrategy> smithDodgeStrategy;
