@@ -32,7 +32,7 @@ namespace TankTrouble
         void joinRoom(uint8_t roomId);
         OnlineUser getUserInfo();
         LobbyInfo getLobbyInfo();
-        bool hasJoinedRoom();
+        bool isMatchReady();
 
     private:
         void run();
@@ -67,12 +67,16 @@ namespace TankTrouble
 
         std::mutex userInfoMu;
         OnlineUser userInfo;
+        // On the network loop, this belongs to one successful room admission.
+        uint32_t localRoomScore = 0;
 
         std::mutex roomsInfoMu;
         std::vector<RoomInfo> roomsInfo;
 
         uint8_t joinedRoomId;
         RoomJoinState joinState = RoomJoinState::Idle;
+        enum class MatchState { Waiting, LoadingMap, Ready };
+        MatchState matchState = MatchState::Waiting;
     };
 }
 
