@@ -41,6 +41,14 @@ namespace TankTrouble
 .battle-panel .ammo-gauge block.empty { background-color: #2b4650; border-color: #59727a; }
 .battle-panel .controls-hint { color: #bed4d8; font-size: 12px; }
 .battle-panel .round-status { color: #f0c585; font-weight: bold; }
+.battle-panel .duel-card { background-color: #20353e; border-radius: 6px; padding: 7px 10px; }
+.battle-panel .first-player { border-left: 3px solid #ff8f88; }
+.battle-panel .second-player { border-left: 3px solid #69dce8; }
+.battle-panel .duel-name, .battle-panel .duel-score { font-size: 15px; font-weight: bold; }
+.battle-panel .first-player .duel-name { color: #ffa39b; }
+.battle-panel .second-player .duel-name { color: #85e6ee; }
+.battle-panel .first-player .ammo-gauge block.filled { background-color: #ff8f88; border-color: #ff8f88; }
+.battle-panel .second-player .ammo-gauge block.filled { background-color: #69dce8; border-color: #69dce8; }
 .practice-card { border-top: 3px solid #e9b56d; padding-top: 8px; }
 .practice-progress { color: #f0c585; font-size: 12px; font-weight: bold; }
 .practice-title { color: #f5faf8; font-size: 22px; font-weight: bold; }
@@ -61,10 +69,11 @@ namespace TankTrouble
     GameView::GameView(Controller* ctl):
             Gtk::Box(Gtk::ORIENTATION_HORIZONTAL),
             ctl(ctl),
-            gameArea(ctl),
+            localDuel(ctl->getLocalDuelStatus().has_value()),
+            gameArea(ctl, localDuel),
             panel(Gtk::ORIENTATION_VERTICAL, 12),
             practicePanel(Gtk::ORIENTATION_VERTICAL, 6),
-            scoreboardTitle("比分"),
+            scoreboardTitle(localDuel ? "同屏对战" : "比分"),
             scoreboard(Gtk::ORIENTATION_VERTICAL, 5),
             ammoPanel(Gtk::ORIENTATION_VERTICAL, 5),
             pauseBtn("暂停（Esc）"),
@@ -114,6 +123,15 @@ namespace TankTrouble
         {
             panel.pack_start(scoreboardTitle, Gtk::PACK_SHRINK);
             panel.pack_start(scoreboard, Gtk::PACK_EXPAND_WIDGET);
+            if(localDuel)
+            {
+                scoreboard.set_spacing(8);
+                for(std::size_t i = 0; i < duelCards.size(); ++i)
+                {
+                    duelCards[i] = std::make_unique<DuelPlayerCard>(i + 1);
+                    scoreboard.pack_start(*duelCards[i], Gtk::PACK_SHRINK);
+                }
+            }
         }
 
         ammoPanel.set_no_show_all(true);
@@ -125,12 +143,14 @@ namespace TankTrouble
         ammoPanel.pack_start(ammoLabel, Gtk::PACK_SHRINK);
         ammoPanel.pack_start(ammoGauge, Gtk::PACK_SHRINK);
         ammoPanel.show_all_children();
-        panel.pack_start(ammoPanel, Gtk::PACK_SHRINK);
+        if(!localDuel)
+            panel.pack_start(ammoPanel, Gtk::PACK_SHRINK);
 
         controlsHint.set_text(drivingHint);
         controlsHint.set_xalign(0.0);
         controlsHint.get_style_context()->add_class("controls-hint");
-        panel.pack_start(controlsHint, Gtk::PACK_SHRINK);
+        if(!localDuel)
+            panel.pack_start(controlsHint, Gtk::PACK_SHRINK);
 
         quitBtn.set_can_focus(false);
         quitBtn.signal_clicked().connect(sigc::mem_fun(*this, &GameView::onQuit));
@@ -161,6 +181,12 @@ namespace TankTrouble
 
     bool GameView::updateScoreboard()
     {
+        if(localDuel)
+        {
+            if(const auto status = ctl->getLocalDuelStatus())
+                updateDuel(*status);
+            return true;
+        }
         auto players = ctl->getPlaysInfo();
         if(const auto stage = ctl->getPracticeStage())
         {
@@ -201,6 +227,24 @@ namespace TankTrouble
         updateAmmo();
         updateControlsHint();
         return true;
+    }
+
+    void GameView::updateDuel(const LocalDuelStatus& status)
+    {
+        using Result = LocalDuelStatus::Result;
+        for(std::size_t i = 0; i < duelCards.size(); ++i)
+            duelCards[i]->update(status.scores[i], status.ammo[i]);
+        if(status.result == duelResult)
+            return;
+        duelResult = status.result;
+        scoreNotice.set_reveal_child(duelResult != Result::Playing);
+        switch(duelResult)
+        {
+            case Result::Playing: break;
+            case Result::PlayerOneWins: scoreNoticeLabel.set_text("玩家 1 赢得本回合"); break;
+            case Result::PlayerTwoWins: scoreNoticeLabel.set_text("玩家 2 赢得本回合"); break;
+            case Result::Draw: scoreNoticeLabel.set_text("本回合平局"); break;
+        }
     }
 
     void GameView::updateControlsHint()
@@ -312,8 +356,6 @@ namespace TankTrouble
 
     sigc::signal<void> GameView::signal_quit_game() {return quit_s;}
 
-    sigc::signal<void> GameView::signal_pause_changed() {return pauseChanged;}
-
     void GameView::togglePause()
     {
         if(!canPause())
@@ -324,7 +366,8 @@ namespace TankTrouble
         pauseBtn.set_label(paused ? "继续（Esc）" : "暂停（Esc）");
         if(paused)
             resumeBtn.grab_focus();
-        pauseChanged.emit();
+        else
+            resumed_s.emit();
     }
 
     void GameView::onQuit()

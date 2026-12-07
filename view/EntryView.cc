@@ -14,7 +14,7 @@ namespace TankTrouble
                 auto provider = Gtk::CssProvider::create();
                 provider->load_from_data(R"CSS(
 .entry-screen { background-color: #101d25; color: #ecf6f6; }
-.entry-modes { padding: 24px 0 24px 30px; }
+.entry-modes { padding: 14px 0 14px 30px; }
 .entry-title { font-size: 34px; font-weight: 800; }
 .entry-mode { background-image: none; box-shadow: none; text-shadow: none;
               border: 1px solid #3c5963; border-radius: 8px; padding: 8px 14px;
@@ -57,10 +57,11 @@ namespace TankTrouble
 
     EntryView::EntryView():
         Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, 20),
-        menu(Gtk::ORIENTATION_VERTICAL, 9),
+        menu(Gtk::ORIENTATION_VERTICAL, 6),
         title("TankTrouble"),
         practiceBtn("射击练习", "从直线命中到借墙反弹"),
         localBtn("单人游戏", "选择轻松或标准难度"),
+        duelBtn("同屏双人", "共用键盘，空格键和回车键分别开火"),
         onlineBtn("多人对战", "加入或创建 2–4 人房间"),
         controls("方向键或 WASD 驾驶     空格键开火"),
         difficultyPopover(localBtn),
@@ -76,14 +77,15 @@ namespace TankTrouble
         practiceBtn.get_style_context()->add_class("first-mode");
 
         title.set_xalign(0.0);
-        title.set_margin_bottom(9);
+        title.set_margin_bottom(4);
         controls.set_xalign(0.0);
-        controls.set_margin_top(6);
+        controls.set_margin_top(3);
         menu.set_size_request(320, -1);
         menu.set_valign(Gtk::ALIGN_CENTER);
         menu.pack_start(title, Gtk::PACK_SHRINK);
         menu.pack_start(practiceBtn, Gtk::PACK_SHRINK);
         menu.pack_start(localBtn, Gtk::PACK_SHRINK);
+        menu.pack_start(duelBtn, Gtk::PACK_SHRINK);
         menu.pack_start(onlineBtn, Gtk::PACK_SHRINK);
         menu.pack_start(controls, Gtk::PACK_SHRINK);
         pack_start(menu, Gtk::PACK_SHRINK);
@@ -182,4 +184,5 @@ namespace TankTrouble
     Glib::SignalProxy<void> EntryView::signal_choose_easy() {return easyBtn.signal_clicked();}
     Glib::SignalProxy<void> EntryView::signal_choose_online() {return onlineBtn.signal_clicked();}
     Glib::SignalProxy<void> EntryView::signal_choose_practice() {return practiceBtn.signal_clicked();}
+    Glib::SignalProxy<void> EntryView::signal_choose_duel() {return duelBtn.signal_clicked();}
 }
