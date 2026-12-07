@@ -5,10 +5,12 @@
 #ifndef TANK_TROUBLE_WINDOW_H
 #define TANK_TROUBLE_WINDOW_H
 #include <gtkmm.h>
+#include <array>
 #include <memory>
 #include "view/EntryView.h"
 #include "view/LoginView.h"
 #include "Controller.h"
+#include "event/ControlEvent.h"
 
 namespace TankTrouble
 {
@@ -23,6 +25,10 @@ namespace TankTrouble
         bool on_key_press_event(GdkEventKey* key_event) override;
         bool on_key_release_event(GdkEventKey* key_event) override;
 
+    protected:
+        bool on_focus_out_event(GdkEventFocus* event) override;
+
+    public:
         void notifyLoginSuccess();
         void notifyRoomUpdate();
         void notifyGameOn();
@@ -51,9 +57,25 @@ namespace TankTrouble
         Glib::Dispatcher gameOnNotifier;
         Glib::Dispatcher gameOffNotifier;
 
-        bool KeyUpPressed, KeyDownPressed,
-        KeyLeftPressed, KeyRightPressed,
-        spacePressed;
+        bool isPlaying() const;
+        void resetControls();
+        bool handleGameKey(guint keyval, bool pressed);
+
+        struct MovementKey
+        {
+            guint keyval;
+            ControlEvent::Operation start;
+            ControlEvent::Operation stop;
+            bool pressed = false;
+        };
+
+        std::array<MovementKey, 4> movementKeys {{
+            {GDK_KEY_Up, ControlEvent::Forward, ControlEvent::StopForward},
+            {GDK_KEY_Down, ControlEvent::Backward, ControlEvent::StopBackward},
+            {GDK_KEY_Left, ControlEvent::RotateCCW, ControlEvent::StopRotateCCW},
+            {GDK_KEY_Right, ControlEvent::RotateCW, ControlEvent::StopRotateCW}
+        }};
+        bool spacePressed = false;
     };
 }
 
