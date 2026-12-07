@@ -76,6 +76,7 @@ namespace TankTrouble
             {GDK_KEY_Right, ControlEvent::RotateCW, ControlEvent::StopRotateCW}
         }};
         bool spacePressed = false;
+        bool escapePressed = false;
     };
 }
 

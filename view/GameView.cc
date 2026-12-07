@@ -5,6 +5,8 @@
 #include "GameView.h"
 #include "defs.h"
 
+#include <algorithm>
+
 namespace TankTrouble
 {
     namespace
@@ -14,6 +16,15 @@ namespace TankTrouble
             static const bool installed = [&screen] {
                 auto provider = Gtk::CssProvider::create();
                 provider->load_from_data(R"CSS(
+.score-notice { background-color: #172d36; color: #f3fafa;
+                border: 1px solid #729197; border-radius: 8px; padding: 8px 15px;
+                font-size: 16px; font-weight: bold; }
+.score-notice.own-score { background-color: #163e38; color: #c7fff2; border-color: #8debd9; }
+.pause-card { background-color: #162831; color: #eef7f5; border: 1px solid #7faaa9;
+               border-radius: 10px; padding: 23px 28px; }
+.pause-card .pause-title { font-size: 23px; font-weight: bold; }
+.pause-card button { background-image: none; background-color: #85e2cf; color: #10282a;
+                     border-color: #85e2cf; text-shadow: none; }
 .battle-panel { background-color: #162831; color: #eef7f5; padding: 16px; }
 .battle-panel .scoreboard-title { font-size: 18px; font-weight: bold; }
 .battle-panel .scoreboard-row { background-color: #223942; border-radius: 6px; padding: 4px 8px; }
@@ -41,11 +52,27 @@ namespace TankTrouble
             panel(Gtk::ORIENTATION_VERTICAL, 12),
             scoreboardTitle("比分"),
             scoreboard(Gtk::ORIENTATION_VERTICAL, 5),
+            pauseBtn("暂停（Esc）"),
+            pauseCard(Gtk::ORIENTATION_VERTICAL, 12),
+            pauseTitle("已暂停"),
+            resumeBtn("继续游戏"),
             quitBtn("退出")
     {
         addBattleStyles(get_screen());
         gameArea.set_size_request(GAME_VIEW_WIDTH, GAME_VIEW_HEIGHT);
-        pack_start(gameArea, Gtk::PACK_SHRINK);
+        battleArea.add(gameArea);
+        scoreNotice.set_halign(Gtk::ALIGN_CENTER);
+        scoreNotice.set_valign(Gtk::ALIGN_START);
+        scoreNotice.set_margin_top(16);
+        scoreNotice.set_transition_type(Gtk::REVEALER_TRANSITION_TYPE_CROSSFADE);
+        scoreNotice.set_transition_duration(140);
+        scoreNoticeLabel.set_ellipsize(Pango::ELLIPSIZE_END);
+        scoreNoticeLabel.set_max_width_chars(32);
+        scoreNoticeLabel.get_style_context()->add_class("score-notice");
+        scoreNotice.add(scoreNoticeLabel);
+        battleArea.add_overlay(scoreNotice);
+        battleArea.set_overlay_pass_through(scoreNotice, true);
+        pack_start(battleArea, Gtk::PACK_SHRINK);
 
         panel.set_size_request(GAME_PANEL_WIDTH, GAME_VIEW_HEIGHT);
         panel.get_style_context()->add_class("battle-panel");
@@ -62,6 +89,23 @@ namespace TankTrouble
         quitBtn.set_can_focus(false);
         quitBtn.signal_clicked().connect(sigc::mem_fun(*this, &GameView::onQuit));
         panel.pack_start(quitBtn, Gtk::PACK_SHRINK);
+        if(canPause())
+        {
+            pauseBtn.set_can_focus(false);
+            pauseBtn.signal_clicked().connect(sigc::mem_fun(*this, &GameView::togglePause));
+            panel.pack_start(pauseBtn, Gtk::PACK_SHRINK);
+
+            pauseCard.set_halign(Gtk::ALIGN_CENTER);
+            pauseCard.set_valign(Gtk::ALIGN_CENTER);
+            pauseCard.set_no_show_all(true);
+            pauseCard.get_style_context()->add_class("pause-card");
+            pauseTitle.get_style_context()->add_class("pause-title");
+            pauseCard.pack_start(pauseTitle, Gtk::PACK_SHRINK);
+            pauseCard.pack_start(resumeBtn, Gtk::PACK_SHRINK);
+            resumeBtn.signal_clicked().connect(sigc::mem_fun(*this, &GameView::togglePause));
+            pauseCard.show_all_children();
+            battleArea.add_overlay(pauseCard);
+        }
         pack_start(panel, Gtk::PACK_EXPAND_WIDGET);
 
         updateScoreboard();
@@ -71,7 +115,24 @@ namespace TankTrouble
 
     bool GameView::updateScoreboard()
     {
-        const auto players = ctl->getPlaysInfo();
+        auto players = ctl->getPlaysInfo();
+        const PlayerInfo* scorer = nullptr;
+        uint32_t gainedPoints = 0;
+        for(const auto& player: players)
+        {
+            const auto previous = std::find_if(previousPlayers.begin(), previousPlayers.end(),
+                [&player](const PlayerInfo& other) { return other.nickname_ == player.nickname_; });
+            if(previous != previousPlayers.end() && player.score_ > previous->score_ &&
+               (!scorer || player.isLocalPlayer_))
+            {
+                scorer = &player;
+                gainedPoints = player.score_ - previous->score_;
+            }
+        }
+        if(scorer)
+            showScoreNotice(*scorer, gainedPoints);
+
+
         while(playerInfoItems.size() > players.size())
             playerInfoItems.pop_back();
         for(std::size_t i = 0; i < players.size(); ++i)
@@ -85,10 +146,47 @@ namespace TankTrouble
             }
             playerInfoItems[i]->update(players[i]);
         }
+        previousPlayers = std::move(players);
         return true;
     }
 
+    void GameView::showScoreNotice(const PlayerInfo& player, uint32_t points)
+    {
+        auto style = scoreNoticeLabel.get_style_context();
+        if(player.isLocalPlayer_)
+            style->add_class("own-score");
+        else
+            style->remove_class("own-score");
+        const auto name = player.isLocalPlayer_ ? "你" : player.nickname_;
+        scoreNoticeLabel.set_text(name + "得分  +" + std::to_string(points));
+        scoreNotice.set_reveal_child(true);
+        scoreNoticeTimeout.disconnect();
+        scoreNoticeTimeout =
+            Glib::signal_timeout().connect(sigc::mem_fun(*this, &GameView::hideScoreNotice), 1900);
+    }
+
+    bool GameView::hideScoreNotice()
+    {
+        scoreNotice.set_reveal_child(false);
+        return false;
+    }
+
     sigc::signal<void> GameView::signal_quit_game() {return quit_s;}
+
+    sigc::signal<void> GameView::signal_pause_changed() {return pauseChanged;}
+
+    void GameView::togglePause()
+    {
+        if(!canPause())
+            return;
+        paused = !paused;
+        ctl->setPaused(paused);
+        pauseCard.set_visible(paused);
+        pauseBtn.set_label(paused ? "继续（Esc）" : "暂停（Esc）");
+        if(paused)
+            resumeBtn.grab_focus();
+        pauseChanged.emit();
+    }
 
     void GameView::onQuit()
     {
