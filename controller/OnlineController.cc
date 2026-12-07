@@ -119,6 +119,12 @@ namespace TankTrouble
 
     void OnlineController::joinRoom(uint8_t roomId)
     {
+        {
+            std::lock_guard<std::mutex> lock(roomsInfoMu);
+            if(joinedRoomId != 0 || joinState == RoomJoinState::Joining)
+                return;
+            joinState = RoomJoinState::Joining;
+        }
         Message joinRoom = codec.getEmptyMessage(MSG_JOIN_ROOM);
         joinRoom.setField<Field<uint8_t>>("join_room_id", roomId);
         Buffer buf = Codec::packMessage(MSG_JOIN_ROOM, joinRoom);
@@ -131,7 +137,9 @@ namespace TankTrouble
         quitRoom.setField<Field<std::string>>("msg", "quit");
         Buffer buf = Codec::packMessage(MSG_QUIT_ROOM, quitRoom);
         client->send(buf);
+        std::lock_guard<std::mutex> lock(roomsInfoMu);
         joinedRoomId = 0;
+        joinState = RoomJoinState::Idle;
     }
 
     OnlineUser OnlineController::getUserInfo()
@@ -140,11 +148,16 @@ namespace TankTrouble
         return userInfo;
     }
 
-    std::vector<RoomInfo> OnlineController::getRoomInfos(uint8_t* currentRoomId)
+    LobbyInfo OnlineController::getLobbyInfo()
     {
-        std::lock_guard<std::mutex> lg(roomsInfoMu);
-        *currentRoomId = joinedRoomId;
-        return roomsInfo;
+        std::lock_guard<std::mutex> lock(roomsInfoMu);
+        return {roomsInfo, joinedRoomId, joinState};
+    }
+
+    bool OnlineController::hasJoinedRoom()
+    {
+        std::lock_guard<std::mutex> lock(roomsInfoMu);
+        return joinedRoomId != 0;
     }
 
     void OnlineController::sendLoginMessage(const TcpConnectionPtr& conn)
@@ -237,6 +250,8 @@ namespace TankTrouble
         std::lock_guard<std::mutex> lg(roomsInfoMu);
         if(code == Codec::JOIN_ROOM_SUCCESS)
             joinedRoomId = roomId;
+        joinState = code == Codec::JOIN_ROOM_SUCCESS ? RoomJoinState::Idle : RoomJoinState::Rejected;
+        interface->notifyRoomUpdate();
     }
 
     void OnlineController::onGameOn(const TcpConnectionPtr& conn, Message message, ev::Timestamp)

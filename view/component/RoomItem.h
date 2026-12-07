@@ -14,7 +14,7 @@ namespace TankTrouble
     public:
         RoomItem(uint8_t roomId, const std::string& name,
                  uint8_t playerNum, uint8_t capacity,
-                 bool enableJoin);
+                 bool enableJoin, bool joined);
         sigc::signal<void, uint8_t> signal_join_clicked();
 
     private:
